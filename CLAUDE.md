@@ -32,7 +32,7 @@ this PC) watches. Everything else below is the original's and still holds.
   (`Look`: the theme's colours as RRGGBBAA, set by `App::tell_look`; the
   wallpaper theme's exist only here), so Clotch's windows wear them.
   Hovering the dots of the closed pill opens the Claude tab
-  (`over_dots`, `App::pointing_at_dots`); the rest opens the last tab. `mod.rs` has the types, the parsing and the dots; `panel.rs` is the
+  (`over_dots`, `App::pointing_at_dots`); the rest opens the last tab, which the dots and Clotch's key don't change (`App::back_to`, `tab_to_keep`). `mod.rs` has the types, the parsing and the dots; `panel.rs` is the
   "Claude" tab (a row opens `clotch://sesion/<id>`; the field on top sends
   what is typed to Clotch, `POST /order` with the header `x-clotch: 1`, and
   shows its answer; the projects it offers and `focus`, the count of Clotch's

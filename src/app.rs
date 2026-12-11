@@ -182,6 +182,9 @@ pub struct App {
     daily_from: Option<crate::wallpaper::sources::Section>,
     /// The calendar was opened for want of music, not picked.
     stood_in: bool,
+    /// The tab left for Claude's by its dots or its key: the next plain
+    /// opening goes back to it.
+    back_to: Option<PanelId>,
     tray: Tray,
     taskbar_created: u32,
     /// Single-instance mutex; released early on Restart.
@@ -391,6 +394,7 @@ impl App {
             shot_whole: false,
             daily_from: None,
             stood_in: false,
+            back_to: None,
             tray,
             taskbar_created,
             mutex,
@@ -528,6 +532,9 @@ impl App {
             self.collapse();
             return;
         }
+        if self.size != SizeClass::Expanded {
+            self.back_to = tab_to_keep(self.panels[self.active].id(), self.back_to);
+        }
         if self.show_tab(PanelId::Claude) {
             self.panel_action(&Action::Claude(ClaudeAction::Focus));
         }
@@ -614,6 +621,9 @@ impl App {
             self.select_tab(id);
         } else if let Some(idx) = self.panels.iter().position(|p| p.id() == id) {
             // Straight onto the tab (expanding opens it).
+            if id != PanelId::Claude {
+                self.back_to = None;
+            }
             self.active = idx;
             self.stood_in = false;
             self.expand();
@@ -1085,6 +1095,8 @@ impl App {
 
     fn select_tab(&mut self, id: PanelId) {
         self.stood_in = false;
+        // A tab picked by hand is the one to come back to.
+        self.back_to = None;
         let Some(idx) = self.panels.iter().position(|p| p.id() == id) else { return };
         if idx == self.active {
             return;
@@ -1494,13 +1506,18 @@ impl App {
             return;
         }
         if self.dwell.update(inside, now, delay) {
-            self.pick_first_tab();
             let ids: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
-            self.active = tab_on_open(self.popups.current(now), &ids, self.active);
-            // Pointing at Claude's dots asks for Claude's tab.
+            // Pointing at Claude's dots asks for Claude's tab, and the tab
+            // left for it waits for the next plain opening.
             if let Some(claude) = ids.iter().position(|id| *id == PanelId::Claude).filter(|_| self.pointing_at_dots(pt.x)) {
+                self.back_to = tab_to_keep(ids[self.active], self.back_to);
                 self.active = claude;
-                self.stood_in = false;
+            } else {
+                if let Some(back) = self.back_to.take().and_then(|id| ids.iter().position(|i| *i == id)) {
+                    self.active = back;
+                }
+                self.pick_first_tab();
+                self.active = tab_on_open(self.popups.current(now), &ids, self.active);
             }
             self.expand();
             return;
@@ -2094,6 +2111,12 @@ fn held_open(until: Option<u64>, now: u64) -> bool {
     until.is_some_and(|t| now < t)
 }
 
+/// The tab to come back to once Claude's is opened by its dots or its key
+/// over `active`: the one kept already, or `active` unless that is Claude's.
+fn tab_to_keep(active: PanelId, kept: Option<PanelId>) -> Option<PanelId> {
+    kept.or(Some(active).filter(|id| *id != PanelId::Claude))
+}
+
 /// The tab to open with `active` last used, and whether the calendar stands
 /// in for Music: it does while nothing plays, until music is back.
 fn first_tab(active: usize, music: Option<usize>, calendar: Option<usize>, playing: bool, stood_in: bool) -> (usize, bool) {
@@ -2218,6 +2241,15 @@ mod tests {
         assert!(held_open(Some(6_000), 1_000));
         assert!(!held_open(Some(6_000), 6_000));
         assert!(!held_open(None, 1_000));
+    }
+
+    #[test]
+    fn the_tab_left_for_claude_is_kept_until_a_plain_opening() {
+        assert_eq!(tab_to_keep(PanelId::Music, None), Some(PanelId::Music));
+        // The dots twice in a row still lead back to the first tab.
+        assert_eq!(tab_to_keep(PanelId::Claude, Some(PanelId::Music)), Some(PanelId::Music));
+        // Claude's own tab, picked by hand, has nothing to go back to.
+        assert_eq!(tab_to_keep(PanelId::Claude, None), None);
     }
 
     #[test]
