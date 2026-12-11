@@ -207,15 +207,15 @@ impl Default for Theme {
 }
 
 /// Every tab, in the usual order.
-pub const PANELS: [&str; 14] = [
-    "music", "search", "ai", "calendar", "notes", "widgets", "wallpapers", "tools", "shelf", "taskmgr", "screentime", "clipboard", "notifications", "controls",
+pub const PANELS: [&str; 15] = [
+    "music", "search", "ai", "calendar", "notes", "widgets", "wallpapers", "tools", "shelf", "taskmgr", "screentime", "clipboard", "notifications", "controls", "claude",
 ];
 
 /// Which tabs there were when `panels` was written.
-pub const PANELS_VERSION: u32 = 1;
+pub const PANELS_VERSION: u32 = 2;
 
 /// Tabs that came later, and with which version.
-const LATER_PANELS: [(&str, u32); 3] = [("notes", 1), ("shelf", 1), ("screentime", 1)];
+const LATER_PANELS: [(&str, u32); 4] = [("notes", 1), ("shelf", 1), ("screentime", 1), ("claude", 2)];
 
 /// `list` with the tab `name` after the one it usually comes after (or the
 /// next one before that which is there).
@@ -638,6 +638,22 @@ impl Default for ScreenshotsCfg {
     }
 }
 
+/// Claude sessions, as Clotch tells them on this PC.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ClaudeCfg {
+    /// Clotch's port on 127.0.0.1.
+    pub port: u16,
+    /// A popup when a session starts waiting for an answer.
+    pub popup: bool,
+}
+
+impl Default for ClaudeCfg {
+    fn default() -> Self {
+        Self { port: 8770, popup: true }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -661,6 +677,7 @@ pub struct Config {
     pub search: SearchCfg,
     pub preview: PreviewCfg,
     pub screenshots: ScreenshotsCfg,
+    pub claude: ClaudeCfg,
 }
 
 impl Default for Config {
@@ -684,6 +701,7 @@ impl Default for Config {
             search: SearchCfg::default(),
             preview: PreviewCfg::default(),
             screenshots: ScreenshotsCfg::default(),
+            claude: ClaudeCfg::default(),
         };
         c.add_builtin_themes();
         c
@@ -909,9 +927,10 @@ speed = \"quick\"
     #[test]
     fn new_tabs_join_an_older_list_once() {
         let panels = |text: &str| parse(text).unwrap().panels;
-        assert_eq!(panels("panels = [\"controls\", \"calendar\", \"clipboard\"]"), ["controls", "calendar", "notes", "shelf", "screentime", "clipboard"]);
-        assert_eq!(panels("panels = [\"music\", \"tools\"]"), ["music", "notes", "tools", "shelf", "screentime"]);
-        assert_eq!(panels("panels = [\"music\", \"tools\"]\npanels_version = 1"), ["music", "tools"]);
+        assert_eq!(panels("panels = [\"controls\", \"calendar\", \"clipboard\"]"), ["controls", "claude", "calendar", "notes", "shelf", "screentime", "clipboard"]);
+        assert_eq!(panels("panels = [\"music\", \"tools\"]"), ["music", "notes", "tools", "shelf", "screentime", "claude"]);
+        assert_eq!(panels("panels = [\"music\", \"tools\"]\npanels_version = 1"), ["music", "tools", "claude"]);
+        assert_eq!(panels("panels = [\"music\", \"tools\"]\npanels_version = 2"), ["music", "tools"]);
     }
 
     #[test]

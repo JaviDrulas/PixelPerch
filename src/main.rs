@@ -8,6 +8,7 @@ mod ai;
 mod app;
 mod autostart;
 mod calendar;
+mod claude;
 mod clipboard;
 mod controls;
 mod notes;

@@ -61,6 +61,7 @@ Check for updates	Nach Updates suchen
 Checking the link…	Link wird geprüft…
 Choose files	Dateien auswählen
 City	Stadt
+Claude	Claude
 Clear	Löschen
 Clear all	Alle löschen
 Clear all?	Alle löschen?
@@ -81,6 +82,7 @@ Closed corners	Ecken (geschlossen)
 Closed height	Höhe (geschlossen)
 Closed width	Breite (geschlossen)
 Closing…	Wird geschlossen…
+Clotch isn't running	Clotch läuft nicht
 Cloudy	Bewölkt
 Color filters	Farbfilter
 Colors	Farben
@@ -117,6 +119,7 @@ Delete it?	Löschen?
 Delete settings and history too	Auch Einstellungen und Verlauf löschen
 Disconnect	Trennen
 Display	Bildschirm
+Done	Fertig
 Drag all	Alle ziehen
 Drag over an area, or click a window  ·  Enter takes everything  ·  Esc	Bereich aufziehen oder Fenster anklicken  ·  Eingabe nimmt alles  ·  Esc
 Drive {}	Laufwerk {}
@@ -128,6 +131,7 @@ Duplicate	Duplizieren
 Dynamic Island and dock	Dynamic Island und Dock
 Empty pill	Leere Pille
 End	Beenden
+Ended	Beendet
 Energy saver	Energiesparmodus
 Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes	Eingabe öffnet  ·  Strg+Eingabe zeigt den Ordner  ·  Esc schließt
 Events from the calendars you use	Termine aus Ihren Kalendern
@@ -185,6 +189,7 @@ How thick the line is over maximised windows	Dicke der Linie über maximierten F
 Icon size	Symbolgröße
 Icon zoom	Symbolzoom
 Icons grow under the pointer	Symbole vergrößern sich unter dem Zeiger
+Idle	Ruht
 Images	Bilder
 In Explorer and on the desktop; arrow keys go on, Space or Esc closes	Im Explorer und auf dem Desktop; Pfeiltasten blättern, Leertaste oder Esc schließt
 In {} days	In {} Tagen
@@ -267,9 +272,11 @@ Nearby sharing	Umgebungsfreigabe
 Needs Office or LibreOffice (free)	Erfordert Office oder LibreOffice (kostenlos)
 Needs a password: opening Windows' Wi-Fi list	Kennwort nötig: WLAN-Liste von Windows wird geöffnet
 Network and internet	Netzwerk und Internet
+New	Neu
 New note	Neue Notiz
 New notifications drop down from the island	Neue Benachrichtigungen klappen aus der Insel herunter
 New notifications from your apps show up here	Neue Benachrichtigungen Ihrer Apps erscheinen hier
+New order	Neuer Auftrag
 New wallpaper every day	Jeden Tag ein neuer Hintergrund
 Next to the original, which is unchanged	Neben dem Original, das unverändert bleibt
 Next: {}	Nächster: {}
@@ -284,6 +291,7 @@ No output device	Kein Ausgabegerät
 No paired devices	Keine gekoppelten Geräte
 No place by that name	Kein Ort mit diesem Namen
 No screenshot	Kein Screenshot
+No sessions	Keine Sitzungen
 No sound device	Kein Audiogerät
 No wireless displays found	Keine Drahtlosanzeigen gefunden
 None. Use the bell-off button on a notification to mute its app.	Keine. Klicken Sie bei einer Benachrichtigung auf die durchgestrichene Glocke, um die App stummzuschalten.
@@ -439,6 +447,8 @@ Space	Weltraum
 Space between an island dock and the screen edge	Abstand zwischen Insel-Dock und Bildschirmrand
 Speakers	Lautsprecher
 Start	Start
+Start Clotch to see your Claude sessions here.	Starte Clotch, um deine Claude-Sitzungen hier zu sehen.
+Start one with New order.	Starte eine mit „Neuer Auftrag“.
 Start settings	Starteinstellungen
 Start with Windows	Mit Windows starten
 Startup apps	Autostart-Apps
@@ -543,6 +553,7 @@ Voice access	Sprachzugriff
 Volume	Lautstärke
 Volume mixer	Lautstärkemixer
 Wait for this one first	Erst diesen Vorgang abwarten
+Waiting for you	Wartet auf dich
 Wallpaper	Hintergrund
 Wallpapers	Hintergründe
 Weather	Wetter
@@ -585,6 +596,7 @@ Windows' picture support is missing	Die Bildunterstützung von Windows fehlt
 Windows' search isn't running, so files are left out	Die Windows-Suche läuft nicht, daher fehlen Dateien
 With Auto-hide on	Bei automatischem Ausblenden
 With more than one screen	Mit mehreren Bildschirmen
+Working	Arbeitet
 Working on it…	Wird ausgeführt…
 Write something down…	Etwas notieren…
 W{}	KW {}
@@ -603,6 +615,7 @@ there is no app to update	keine App zum Aktualisieren
 under 1 min	unter 1 Min.
 {} PDFs	{} PDFs
 {} a day	{} pro Tag
+{} active	{} aktiv
 {} bytes	{} Bytes
 {} days ago	vor {} Tagen
 {} documents	{} Dokumente

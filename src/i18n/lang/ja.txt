@@ -61,6 +61,7 @@ Check for updates	更新の確認
 Checking the link…	リンクを確認中…
 Choose files	ファイルを選択
 City	都市
+Claude	Claude
 Clear	クリア
 Clear all	すべてクリア
 Clear all?	すべてクリア？
@@ -81,6 +82,7 @@ Closed corners	閉じたときの角
 Closed height	閉じたときの高さ
 Closed width	閉じたときの幅
 Closing…	閉じています…
+Clotch isn't running	Clotch が起動していません
 Cloudy	くもり
 Color filters	カラー フィルター
 Colors	色
@@ -117,6 +119,7 @@ Delete it?	削除しますか？
 Delete settings and history too	設定と履歴も削除する
 Disconnect	切断
 Display	ディスプレイ
+Done	完了
 Drag all	すべてドラッグ
 Drag over an area, or click a window  ·  Enter takes everything  ·  Esc	範囲をドラッグするか、ウィンドウをクリック  ·  Enter で全体  ·  Esc
 Drive {}	ドライブ {}
@@ -128,6 +131,7 @@ Duplicate	複製
 Dynamic Island and dock	Dynamic Island とドック
 Empty pill	空のピル
 End	終了
+Ended	終了
 Energy saver	省エネ機能
 Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes	Enter で開く  ·  Ctrl+Enter でフォルダーを表示  ·  Esc で閉じる
 Events from the calendars you use	使っているカレンダーの予定
@@ -185,6 +189,7 @@ How thick the line is over maximised windows	最大化ウィンドウ上での�
 Icon size	アイコンのサイズ
 Icon zoom	アイコンの拡大
 Icons grow under the pointer	ポインターの下のアイコンが大きくなります
+Idle	待機中
 Images	画像
 In Explorer and on the desktop; arrow keys go on, Space or Esc closes	エクスプローラーとデスクトップで。矢印キーで次へ、Space または Esc で閉じる
 In {} days	{} 日後
@@ -267,9 +272,11 @@ Nearby sharing	近距離共有
 Needs Office or LibreOffice (free)	Office または LibreOffice（無料）が必要です
 Needs a password: opening Windows' Wi-Fi list	パスワードが必要です：Windows の Wi-Fi 一覧を開きます
 Network and internet	ネットワークとインターネット
+New	新着
 New note	新しいメモ
 New notifications drop down from the island	新しい通知がアイランドから表示されます
 New notifications from your apps show up here	アプリからの新しい通知がここに表示されます
+New order	新しい依頼
 New wallpaper every day	毎日新しい壁紙
 Next to the original, which is unchanged	元のファイルの隣に保存（元のファイルはそのまま）
 Next: {}	次：{}
@@ -284,6 +291,7 @@ No output device	出力デバイスがありません
 No paired devices	ペアリングされたデバイスはありません
 No place by that name	その名前の場所は見つかりません
 No screenshot	スクリーンショットはありません
+No sessions	セッションはありません
 No sound device	サウンド デバイスがありません
 No wireless displays found	ワイヤレス ディスプレイが見つかりません
 None. Use the bell-off button on a notification to mute its app.	ありません。通知のベル オフ ボタンで、そのアプリをミュートできます。
@@ -439,6 +447,8 @@ Space	宇宙
 Space between an island dock and the screen edge	アイランド型ドックと画面端の間隔
 Speakers	スピーカー
 Start	スタート
+Start Clotch to see your Claude sessions here.	Clotch を起動すると、Claude のセッションがここに表示されます。
+Start one with New order.	「新しい依頼」から始められます。
 Start settings	スタートの設定
 Start with Windows	Windows と一緒に起動
 Startup apps	スタートアップ アプリ
@@ -543,6 +553,7 @@ Voice access	音声アクセス
 Volume	音量
 Volume mixer	音量ミキサー
 Wait for this one first	この処理が終わるまでお待ちください
+Waiting for you	返事を待っています
 Wallpaper	壁紙
 Wallpapers	壁紙
 Weather	天気
@@ -585,6 +596,7 @@ Windows' picture support is missing	Windows の画像サポートがありませ
 Windows' search isn't running, so files are left out	Windows Search が実行されていないため、ファイルは含まれません
 With Auto-hide on	自動的に隠すがオンのとき
 With more than one screen	複数の画面があるとき
+Working	作業中
 Working on it…	処理中…
 Write something down…	何か書き留めましょう…
 W{}	第 {} 週
@@ -603,6 +615,7 @@ there is no app to update	更新するアプリがありません
 under 1 min	1 分未満
 {} PDFs	{} 個の PDF
 {} a day	1 日 {}
+{} active	{} 件が進行中
 {} bytes	{} バイト
 {} days ago	{} 日前
 {} documents	{} 個のドキュメント

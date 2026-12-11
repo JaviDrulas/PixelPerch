@@ -61,6 +61,7 @@ Check for updates	Verificar atualizações
 Checking the link…	Verificando o link…
 Choose files	Escolher arquivos
 City	Cidade
+Claude	Claude
 Clear	Limpar
 Clear all	Limpar tudo
 Clear all?	Limpar tudo?
@@ -81,6 +82,7 @@ Closed corners	Cantos (fechada)
 Closed height	Altura (fechada)
 Closed width	Largura (fechada)
 Closing…	Fechando…
+Clotch isn't running	O Clotch não está aberto
 Cloudy	Nublado
 Color filters	Filtros de cor
 Colors	Cores
@@ -117,6 +119,7 @@ Delete it?	Excluir?
 Delete settings and history too	Excluir também configurações e histórico
 Disconnect	Desconectar
 Display	Tela
+Done	Concluída
 Drag all	Arrastar tudo
 Drag over an area, or click a window  ·  Enter takes everything  ·  Esc	Arraste sobre uma área ou clique em uma janela  ·  Enter captura tudo  ·  Esc
 Drive {}	Unidade {}
@@ -128,6 +131,7 @@ Duplicate	Duplicar
 Dynamic Island and dock	Dynamic Island e dock
 Empty pill	Pílula vazia
 End	Finalizar
+Ended	Encerrada
 Energy saver	Economia de energia
 Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes	Enter abre  ·  Ctrl+Enter mostra a pasta  ·  Esc fecha
 Events from the calendars you use	Eventos dos calendários que você usa
@@ -185,6 +189,7 @@ How thick the line is over maximised windows	A espessura da linha sobre janelas 
 Icon size	Tamanho dos ícones
 Icon zoom	Zoom dos ícones
 Icons grow under the pointer	Os ícones crescem sob o ponteiro
+Idle	Parada
 Images	Imagens
 In Explorer and on the desktop; arrow keys go on, Space or Esc closes	No Explorador e na área de trabalho; as setas avançam, Espaço ou Esc fecha
 In {} days	Em {} dias
@@ -267,9 +272,11 @@ Nearby sharing	Compartilhamento por proximidade
 Needs Office or LibreOffice (free)	Precisa do Office ou LibreOffice (gratuito)
 Needs a password: opening Windows' Wi-Fi list	Requer senha: abrindo a lista de Wi-Fi do Windows
 Network and internet	Rede e Internet
+New	Novidade
 New note	Nova nota
 New notifications drop down from the island	Novas notificações descem da ilha
 New notifications from your apps show up here	Novas notificações dos seus aplicativos aparecem aqui
+New order	Nova ordem
 New wallpaper every day	Papel de parede novo todo dia
 Next to the original, which is unchanged	Ao lado do original, que não é alterado
 Next: {}	Próximo: {}
@@ -284,6 +291,7 @@ No output device	Nenhum dispositivo de saída
 No paired devices	Nenhum dispositivo emparelhado
 No place by that name	Nenhum lugar com esse nome
 No screenshot	Nenhuma captura
+No sessions	Nenhuma sessão
 No sound device	Nenhum dispositivo de som
 No wireless displays found	Nenhuma tela sem fio encontrada
 None. Use the bell-off button on a notification to mute its app.	Nenhum. Use o botão de sino cortado em uma notificação para silenciar o aplicativo.
@@ -439,6 +447,8 @@ Space	Espaço
 Space between an island dock and the screen edge	Espaço entre um dock em ilha e a borda da tela
 Speakers	Alto-falantes
 Start	Iniciar
+Start Clotch to see your Claude sessions here.	Abra o Clotch para ver aqui suas sessões do Claude.
+Start one with New order.	Comece uma com Nova ordem.
 Start settings	Configurações de Iniciar
 Start with Windows	Iniciar com o Windows
 Startup apps	Aplicativos de inicialização
@@ -543,6 +553,7 @@ Voice access	Acesso por voz
 Volume	Volume
 Volume mixer	Mixer de volume
 Wait for this one first	Aguarde este terminar
+Waiting for you	Esperando você
 Wallpaper	Papel de parede
 Wallpapers	Papéis de parede
 Weather	Clima
@@ -585,6 +596,7 @@ Windows' picture support is missing	O suporte a imagens do Windows está ausente
 Windows' search isn't running, so files are left out	A pesquisa do Windows não está em execução, então os arquivos ficam de fora
 With Auto-hide on	Com Ocultar automaticamente ativado
 With more than one screen	Com mais de uma tela
+Working	Trabalhando
 Working on it…	Trabalhando nisso…
 Write something down…	Anote algo…
 W{}	S{}
@@ -603,6 +615,7 @@ there is no app to update	não há aplicativo para atualizar
 under 1 min	menos de 1 min
 {} PDFs	{} PDFs
 {} a day	{} por dia
+{} active	{} ativas
 {} bytes	{} bytes
 {} days ago	Há {} dias
 {} documents	{} documentos

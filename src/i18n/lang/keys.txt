@@ -54,6 +54,7 @@ Check for updates
 Checking the link…
 Choose files
 City
+Claude
 Clear
 Clear all
 Clear all?
@@ -75,6 +76,7 @@ Closed corners
 Closed height
 Closed width
 Closing…
+Clotch isn't running
 Cloudy
 Color filters
 Colors
@@ -111,6 +113,7 @@ Delete it?
 Delete settings and history too
 Disconnect
 Display
+Done
 Drag all
 Drag over an area, or click a window  ·  Enter takes everything  ·  Esc
 Drive {}
@@ -123,6 +126,7 @@ Dynamic Island and dock
 Empty pill
 End
 End task
+Ended
 Energy saver
 Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes
 Events from the calendars you use
@@ -180,6 +184,7 @@ How thick the line is over maximised windows
 Icon size
 Icon zoom
 Icons grow under the pointer
+Idle
 Images
 In Explorer and on the desktop; arrow keys go on, Space or Esc closes
 In {} days
@@ -263,9 +268,11 @@ Nearby sharing
 Needs Office or LibreOffice (free)
 Needs a password: opening Windows' Wi-Fi list
 Network and internet
+New
 New note
 New notifications drop down from the island
 New notifications from your apps show up here
+New order
 New wallpaper every day
 Next to the original, which is unchanged
 Next: {}
@@ -280,6 +287,7 @@ No output device
 No paired devices
 No place by that name
 No screenshot
+No sessions
 No sound device
 No wireless displays found
 None. Use the bell-off button on a notification to mute its app.
@@ -437,6 +445,8 @@ Space
 Space between an island dock and the screen edge
 Speakers
 Start
+Start Clotch to see your Claude sessions here.
+Start one with New order.
 Start settings
 Start with Windows
 Startup apps
@@ -544,6 +554,7 @@ Volume
 Volume mixer
 Volume with the wheel
 Wait for this one first
+Waiting for you
 Wallpaper
 Wallpapers
 Weather
@@ -589,6 +600,7 @@ With Auto-hide off: maximised windows fill the screen
 With Auto-hide on
 With more than one screen
 Without it, the strip lights up only under the pointer
+Working
 Working on it…
 Write something down…
 W{}
@@ -607,6 +619,7 @@ there is no app to update
 under 1 min
 {} PDFs
 {} a day
+{} active
 {} bytes
 {} days ago
 {} documents

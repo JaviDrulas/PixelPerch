@@ -1,0 +1,102 @@
+//! Asks Clotch, on this PC only, what its sessions are doing. Clotch holds
+//! each question until something changes, so nothing is asked over and over.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::time::{Duration, Instant};
+
+use super::{News, parse};
+use crate::events::{AppEvent, EventSender};
+use crate::net::{self, Net};
+
+/// Asked again this long after Clotch didn't answer: it may not be running.
+const RETRY: Duration = Duration::from_secs(30);
+/// An answer this quick with nothing new isn't a held question: slow down.
+const TOO_QUICK: Duration = Duration::from_secs(1);
+
+/// The thread that asks; it ends some time after this is dropped.
+pub struct Reader {
+    stop: Arc<AtomicBool>,
+    port: Arc<AtomicU16>,
+}
+
+impl Reader {
+    pub fn start(tx: EventSender, port: u16) -> Reader {
+        let r = Reader { stop: Arc::new(AtomicBool::new(false)), port: Arc::new(AtomicU16::new(port)) };
+        let (stop, port) = (r.stop.clone(), r.port.clone());
+        net::spawn("claude", move || run(&tx, &stop, &port));
+        r
+    }
+
+    /// Another port in the config: used from the next question on.
+    pub fn set_port(&self, port: u16) {
+        self.port.store(port, Ordering::Relaxed);
+    }
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+pub fn url(port: u16, since: Option<u64>) -> String {
+    match since {
+        Some(v) => format!("http://127.0.0.1:{port}/state?since={v}"),
+        None => format!("http://127.0.0.1:{port}/state"),
+    }
+}
+
+/// Sleeps in short steps, to end soon once stopped.
+fn nap(stop: &AtomicBool, time: Duration) {
+    let end = Instant::now() + time;
+    while Instant::now() < end && !stop.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+fn run(tx: &EventSender, stop: &AtomicBool, port: &AtomicU16) {
+    let Ok(net) = Net::new() else { return };
+    let mut version = None;
+    let mut asked = 0;
+    // Said once, not at every try.
+    let mut gone = false;
+    while !stop.load(Ordering::Relaxed) {
+        let p = port.load(Ordering::Relaxed);
+        if p != asked {
+            (asked, version) = (p, None);
+        }
+        let began = Instant::now();
+        let answer = net.json(&url(p, version));
+        if stop.load(Ordering::Relaxed) {
+            return;
+        }
+        match answer.ok().flatten().as_ref().and_then(parse) {
+            Some((v, sessions)) if version != Some(v) => {
+                (version, gone) = (Some(v), false);
+                tx.send(AppEvent::Claude(News::Sessions(sessions)));
+            }
+            Some(_) if began.elapsed() < TOO_QUICK => nap(stop, TOO_QUICK),
+            Some(_) => {}
+            None => {
+                version = None;
+                if !gone {
+                    gone = true;
+                    tx.send(AppEvent::Claude(News::Gone));
+                }
+                nap(stop, RETRY);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_everything_then_only_what_is_new() {
+        assert_eq!(url(8770, None), "http://127.0.0.1:8770/state");
+        assert_eq!(url(8771, Some(12)), "http://127.0.0.1:8771/state?since=12");
+    }
+}

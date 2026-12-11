@@ -61,6 +61,7 @@ Check for updates	检查更新
 Checking the link…	正在检查链接…
 Choose files	选择文件
 City	城市
+Claude	Claude
 Clear	清除
 Clear all	全部清除
 Clear all?	全部清除？
@@ -81,6 +82,7 @@ Closed corners	收起时圆角
 Closed height	收起时高度
 Closed width	收起时宽度
 Closing…	正在关闭…
+Clotch isn't running	Clotch 未运行
 Cloudy	阴
 Color filters	颜色滤镜
 Colors	颜色
@@ -117,6 +119,7 @@ Delete it?	删除？
 Delete settings and history too	同时删除设置和历史记录
 Disconnect	断开连接
 Display	屏幕
+Done	已完成
 Drag all	全部拖动
 Drag over an area, or click a window  ·  Enter takes everything  ·  Esc	拖动选择区域，或单击窗口  ·  Enter 截取全部  ·  Esc
 Drive {}	驱动器 {}
@@ -128,6 +131,7 @@ Duplicate	复制
 Dynamic Island and dock	灵动岛和程序坞
 Empty pill	空胶囊
 End	结束
+Ended	已结束
 Energy saver	节能模式
 Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes	Enter 打开  ·  Ctrl+Enter 显示所在文件夹  ·  Esc 关闭
 Events from the calendars you use	来自你所用日历的日程
@@ -185,6 +189,7 @@ How thick the line is over maximised windows	窗口最大化时细线的粗细
 Icon size	图标大小
 Icon zoom	图标放大
 Icons grow under the pointer	指针下方的图标会放大
+Idle	空闲
 Images	图片
 In Explorer and on the desktop; arrow keys go on, Space or Esc closes	在文件资源管理器和桌面中；方向键切换，空格键或 Esc 关闭
 In {} days	{} 天后
@@ -267,9 +272,11 @@ Nearby sharing	就近共享
 Needs Office or LibreOffice (free)	需要 Office 或 LibreOffice（免费）
 Needs a password: opening Windows' Wi-Fi list	需要密码：正在打开 Windows 的 WLAN 列表
 Network and internet	网络和 Internet
+New	有新内容
 New note	新建笔记
 New notifications drop down from the island	新通知会从灵动岛下拉显示
 New notifications from your apps show up here	应用的新通知会显示在这里
+New order	新指令
 New wallpaper every day	每天换新壁纸
 Next to the original, which is unchanged	保存在原文件旁边，原文件不变
 Next: {}	下一个：{}
@@ -284,6 +291,7 @@ No output device	没有输出设备
 No paired devices	没有已配对的设备
 No place by that name	找不到该地点
 No screenshot	没有屏幕截图
+No sessions	没有会话
 No sound device	没有声音设备
 No wireless displays found	未找到无线显示器
 None. Use the bell-off button on a notification to mute its app.	无。在通知上使用静音铃铛按钮，即可将其应用静音。
@@ -439,6 +447,8 @@ Space	太空
 Space between an island dock and the screen edge	灵动岛样式程序坞与屏幕边缘的间距
 Speakers	扬声器
 Start	开始
+Start Clotch to see your Claude sessions here.	启动 Clotch 即可在此查看 Claude 会话。
+Start one with New order.	用“新指令”开始一个。
 Start settings	“开始”设置
 Start with Windows	随 Windows 启动
 Startup apps	启动应用
@@ -543,6 +553,7 @@ Voice access	语音访问
 Volume	音量
 Volume mixer	音量合成器
 Wait for this one first	请先等待当前任务完成
+Waiting for you	等你回复
 Wallpaper	壁纸
 Wallpapers	壁纸
 Weather	天气
@@ -585,6 +596,7 @@ Windows' picture support is missing	缺少 Windows 图片支持组件
 Windows' search isn't running, so files are left out	Windows 搜索未运行，因此不包括文件
 With Auto-hide on	开启自动隐藏时
 With more than one screen	有多个屏幕时
+Working	工作中
 Working on it…	正在处理…
 Write something down…	写点什么…
 W{}	第 {} 周
@@ -603,6 +615,7 @@ there is no app to update	没有要更新的应用
 under 1 min	不到 1 分钟
 {} PDFs	{} 个 PDF
 {} a day	每天 {}
+{} active	{} 个进行中
 {} bytes	{} 字节
 {} days ago	{} 天前
 {} documents	{} 个文档

@@ -61,6 +61,7 @@ Check for updates	Rechercher des mises à jour
 Checking the link…	Vérification du lien…
 Choose files	Choisir des fichiers
 City	Ville
+Claude	Claude
 Clear	Effacer
 Clear all	Tout effacer
 Clear all?	Tout effacer ?
@@ -81,6 +82,7 @@ Closed corners	Coins (fermé)
 Closed height	Hauteur (fermé)
 Closed width	Largeur (fermé)
 Closing…	Fermeture…
+Clotch isn't running	Clotch n'est pas lancé
 Cloudy	Nuageux
 Color filters	Filtres de couleur
 Colors	Couleurs
@@ -117,6 +119,7 @@ Delete it?	Le supprimer ?
 Delete settings and history too	Supprimer aussi les paramètres et l'historique
 Disconnect	Se déconnecter
 Display	Écran
+Done	Terminée
 Drag all	Tout glisser
 Drag over an area, or click a window  ·  Enter takes everything  ·  Esc	Faites glisser sur une zone ou cliquez sur une fenêtre  ·  Entrée prend tout  ·  Échap
 Drive {}	Lecteur {}
@@ -128,6 +131,7 @@ Duplicate	Dupliquer
 Dynamic Island and dock	Dynamic Island et dock
 Empty pill	Pilule vide
 End	Terminer
+Ended	Fermée
 Energy saver	Économiseur d'énergie
 Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes	Entrée ouvre  ·  Ctrl+Entrée affiche le dossier  ·  Échap ferme
 Events from the calendars you use	Événements de vos calendriers
@@ -185,6 +189,7 @@ How thick the line is over maximised windows	Épaisseur de la ligne sur les fen�
 Icon size	Taille des icônes
 Icon zoom	Zoom des icônes
 Icons grow under the pointer	Les icônes grossissent sous le pointeur
+Idle	En veille
 Images	Images
 In Explorer and on the desktop; arrow keys go on, Space or Esc closes	Dans l'Explorateur et sur le Bureau ; les flèches passent au suivant, Espace ou Échap ferme
 In {} days	Dans {} jours
@@ -267,9 +272,11 @@ Nearby sharing	Partage de proximité
 Needs Office or LibreOffice (free)	Nécessite Office ou LibreOffice (gratuit)
 Needs a password: opening Windows' Wi-Fi list	Mot de passe requis : ouverture de la liste Wi-Fi de Windows
 Network and internet	Réseau et Internet
+New	Nouveau
 New note	Nouvelle note
 New notifications drop down from the island	Les nouvelles notifications descendent de l'îlot
 New notifications from your apps show up here	Les nouvelles notifications de vos applications s'affichent ici
+New order	Nouvelle demande
 New wallpaper every day	Nouveau fond d'écran chaque jour
 Next to the original, which is unchanged	À côté de l'original, qui reste intact
 Next: {}	Prochain : {}
@@ -284,6 +291,7 @@ No output device	Aucun périphérique de sortie
 No paired devices	Aucun appareil associé
 No place by that name	Aucun lieu de ce nom
 No screenshot	Aucune capture
+No sessions	Aucune session
 No sound device	Aucun périphérique audio
 No wireless displays found	Aucun écran sans fil trouvé
 None. Use the bell-off button on a notification to mute its app.	Aucune. Utilisez le bouton cloche barrée d'une notification pour mettre son application en sourdine.
@@ -439,6 +447,8 @@ Space	Espace
 Space between an island dock and the screen edge	Espace entre un dock îlot et le bord de l'écran
 Speakers	Haut-parleurs
 Start	Démarrer
+Start Clotch to see your Claude sessions here.	Lancez Clotch pour voir ici vos sessions Claude.
+Start one with New order.	Lancez-en une avec Nouvelle demande.
 Start settings	Paramètres de Démarrer
 Start with Windows	Lancer avec Windows
 Startup apps	Applications de démarrage
@@ -543,6 +553,7 @@ Voice access	Accès vocal
 Volume	Volume
 Volume mixer	Mélangeur de volume
 Wait for this one first	Attendez d'abord la fin de celui-ci
+Waiting for you	Vous attend
 Wallpaper	Fond d'écran
 Wallpapers	Fonds d'écran
 Weather	Météo
@@ -585,6 +596,7 @@ Windows' picture support is missing	La prise en charge des images de Windows est
 Windows' search isn't running, so files are left out	La recherche Windows ne fonctionne pas : les fichiers sont exclus
 With Auto-hide on	Avec le masquage auto
 With more than one screen	Avec plusieurs écrans
+Working	En cours
 Working on it…	En cours…
 Write something down…	Notez quelque chose…
 W{}	S{}
@@ -603,6 +615,7 @@ there is no app to update	aucune application à mettre à jour
 under 1 min	moins d'1 min
 {} PDFs	{} PDF
 {} a day	{} par jour
+{} active	{} actives
 {} bytes	{} octets
 {} days ago	il y a {} jours
 {} documents	{} documents

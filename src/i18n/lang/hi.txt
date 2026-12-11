@@ -61,6 +61,7 @@ Check for updates	अपडेट की जाँच करें
 Checking the link…	लिंक जाँचा जा रहा है…
 Choose files	फ़ाइलें चुनें
 City	शहर
+Claude	Claude
 Clear	साफ़ करें
 Clear all	सभी साफ़ करें
 Clear all?	सभी साफ़ करें?
@@ -81,6 +82,7 @@ Closed corners	बंद होने पर कोने
 Closed height	बंद होने पर ऊँचाई
 Closed width	बंद होने पर चौड़ाई
 Closing…	बंद हो रहा है…
+Clotch isn't running	Clotch नहीं चल रहा
 Cloudy	बादल
 Color filters	रंग फ़िल्टर
 Colors	रंग
@@ -117,6 +119,7 @@ Delete it?	हटाएँ?
 Delete settings and history too	सेटिंग्स और इतिहास भी हटाएँ
 Disconnect	डिस्कनेक्ट करें
 Display	डिस्प्ले
+Done	पूरा
 Drag all	सभी खींचें
 Drag over an area, or click a window  ·  Enter takes everything  ·  Esc	किसी क्षेत्र पर खींचें या विंडो क्लिक करें  ·  Enter: पूरी स्क्रीन  ·  Esc
 Drive {}	ड्राइव {}
@@ -128,6 +131,7 @@ Duplicate	डुप्लिकेट
 Dynamic Island and dock	डायनामिक आइलैंड और डॉक
 Empty pill	खाली कैप्सूल
 End	समाप्त करें
+Ended	बंद
 Energy saver	ऊर्जा बचतकर्ता
 Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes	Enter: खोलें  ·  Ctrl+Enter: फ़ोल्डर दिखाएँ  ·  Esc: बंद करें
 Events from the calendars you use	आपके कैलेंडर के इवेंट
@@ -185,6 +189,7 @@ How thick the line is over maximised windows	अधिकतम विंडो 
 Icon size	आइकन का आकार
 Icon zoom	आइकन ज़ूम
 Icons grow under the pointer	पॉइंटर के नीचे आइकन बड़े होते हैं
+Idle	निष्क्रिय
 Images	चित्र
 In Explorer and on the desktop; arrow keys go on, Space or Esc closes	Explorer और डेस्कटॉप में; तीर कुंजियों से आगे बढ़ें, Space या Esc से बंद करें
 In {} days	{} दिन में
@@ -267,9 +272,11 @@ Nearby sharing	आस-पास साझाकरण
 Needs Office or LibreOffice (free)	Office या LibreOffice (निःशुल्क) चाहिए
 Needs a password: opening Windows' Wi-Fi list	पासवर्ड चाहिए: Windows की Wi-Fi सूची खोली जा रही है
 Network and internet	नेटवर्क और इंटरनेट
+New	नया
 New note	नया नोट
 New notifications drop down from the island	नई सूचनाएँ आइलैंड से नीचे आती हैं
 New notifications from your apps show up here	आपके ऐप्स की नई सूचनाएँ यहाँ दिखती हैं
+New order	नया आदेश
 New wallpaper every day	हर दिन नया वॉलपेपर
 Next to the original, which is unchanged	मूल फ़ाइल के बगल में, जो अपरिवर्तित रहती है
 Next: {}	अगला: {}
@@ -284,6 +291,7 @@ No output device	कोई आउटपुट डिवाइस नहीं
 No paired devices	कोई युग्मित डिवाइस नहीं
 No place by that name	इस नाम की कोई जगह नहीं
 No screenshot	कोई स्क्रीनशॉट नहीं
+No sessions	कोई सत्र नहीं
 No sound device	कोई ध्वनि डिवाइस नहीं
 No wireless displays found	कोई वायरलेस डिस्प्ले नहीं मिला
 None. Use the bell-off button on a notification to mute its app.	कोई नहीं। किसी ऐप को म्यूट करने के लिए उसकी सूचना पर घंटी-बंद बटन का उपयोग करें।
@@ -439,6 +447,8 @@ Space	अंतरिक्ष
 Space between an island dock and the screen edge	आइलैंड डॉक और स्क्रीन के किनारे के बीच की दूरी
 Speakers	स्पीकर
 Start	प्रारंभ
+Start Clotch to see your Claude sessions here.	अपने Claude सत्र यहाँ देखने के लिए Clotch शुरू करें।
+Start one with New order.	"नया आदेश" से एक शुरू करें।
 Start settings	प्रारंभ सेटिंग्स
 Start with Windows	Windows के साथ प्रारंभ करें
 Startup apps	स्टार्टअप ऐप्स
@@ -543,6 +553,7 @@ Voice access	वॉइस एक्सेस
 Volume	वॉल्यूम
 Volume mixer	वॉल्यूम मिक्सर
 Wait for this one first	पहले इसके पूरा होने की प्रतीक्षा करें
+Waiting for you	आपकी प्रतीक्षा में
 Wallpaper	वॉलपेपर
 Wallpapers	वॉलपेपर
 Weather	मौसम
@@ -585,6 +596,7 @@ Windows' picture support is missing	Windows में चित्र समर�
 Windows' search isn't running, so files are left out	Windows खोज नहीं चल रही, इसलिए फ़ाइलें छोड़ दी गई हैं
 With Auto-hide on	स्वतः छिपाएँ चालू होने पर
 With more than one screen	एक से अधिक स्क्रीन होने पर
+Working	काम कर रहा है
 Working on it…	काम चल रहा है…
 Write something down…	कुछ लिखें…
 W{}	सप्ताह {}
@@ -603,6 +615,7 @@ there is no app to update	अपडेट करने के लिए को�
 under 1 min	1 मिनट से कम
 {} PDFs	{} PDF
 {} a day	{} प्रतिदिन
+{} active	{} सक्रिय
 {} bytes	{} बाइट
 {} days ago	{} दिन पहले
 {} documents	{} दस्तावेज़

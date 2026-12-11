@@ -26,7 +26,11 @@ pub fn presence(fullscreen: bool, maximized: bool, cfg: &IslandCfg) -> Presence 
 
 /// The size the island takes while closed; `live` is whether something
 /// (music) is going on, and `music_line` keeps the thin line through it.
-pub fn rest_size(presence: Presence, live: bool, idle: Idle, music_line: bool) -> SizeClass {
+/// `dots` is whether a Claude session has a dot to show: those need the pill.
+pub fn rest_size(presence: Presence, live: bool, idle: Idle, music_line: bool, dots: bool) -> SizeClass {
+    if dots && presence != Presence::Slim {
+        return SizeClass::Collapsed;
+    }
     match (presence, live, idle) {
         (Presence::Slim, _, _) | (_, false, Idle::Line) => SizeClass::Slim,
         (_, true, _) if music_line => SizeClass::Slim,
@@ -98,20 +102,29 @@ mod tests {
 
     #[test]
     fn with_nothing_going_on_the_empty_pill_goes() {
-        assert_eq!(rest_size(Presence::Normal, false, Idle::Clock, false), SizeClass::Idle);
-        assert_eq!(rest_size(Presence::Normal, false, Idle::Line, false), SizeClass::Slim);
-        assert_eq!(rest_size(Presence::Normal, false, Idle::Pill, false), SizeClass::Collapsed);
-        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, false), SizeClass::Collapsed);
-        assert_eq!(rest_size(Presence::Slim, true, Idle::Clock, false), SizeClass::Slim);
+        assert_eq!(rest_size(Presence::Normal, false, Idle::Clock, false, false), SizeClass::Idle);
+        assert_eq!(rest_size(Presence::Normal, false, Idle::Line, false, false), SizeClass::Slim);
+        assert_eq!(rest_size(Presence::Normal, false, Idle::Pill, false, false), SizeClass::Collapsed);
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, false, false), SizeClass::Collapsed);
+        assert_eq!(rest_size(Presence::Slim, true, Idle::Clock, false, false), SizeClass::Slim);
     }
 
     #[test]
     fn music_can_keep_the_thin_line() {
-        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, true), SizeClass::Slim);
-        assert_eq!(rest_size(Presence::Normal, true, Idle::Clock, true), SizeClass::Slim);
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, true, false), SizeClass::Slim);
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Clock, true, false), SizeClass::Slim);
         // Without music the idle choice still decides.
-        assert_eq!(rest_size(Presence::Normal, false, Idle::Clock, true), SizeClass::Idle);
-        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, false), SizeClass::Collapsed);
+        assert_eq!(rest_size(Presence::Normal, false, Idle::Clock, true, false), SizeClass::Idle);
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, false, false), SizeClass::Collapsed);
+    }
+
+    #[test]
+    fn claude_dots_bring_the_pill_back() {
+        assert_eq!(rest_size(Presence::Normal, false, Idle::Clock, false, true), SizeClass::Collapsed);
+        assert_eq!(rest_size(Presence::Normal, false, Idle::Line, false, true), SizeClass::Collapsed);
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, true, true), SizeClass::Collapsed);
+        // Dodging a maximized window still wins: the line shows them.
+        assert_eq!(rest_size(Presence::Slim, false, Idle::Clock, false, true), SizeClass::Slim);
     }
 
     #[test]

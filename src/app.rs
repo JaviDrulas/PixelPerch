@@ -189,8 +189,34 @@ pub struct App {
 /// shoulder width (px) for a state.
 /// Whether an event that changed the panels needs the island redrawn. The slim
 /// line only shows the music colour, so it redraws just when that changes.
-fn needs_redraw(size: SizeClass, changed: bool, before: Option<crate::config::Rgba>, after: Option<crate::config::Rgba>) -> bool {
-    changed && (size != SizeClass::Slim || before != after)
+fn needs_redraw(size: SizeClass, changed: bool, before: Option<crate::config::Rgba>, after: Option<crate::config::Rgba>, dots_changed: bool) -> bool {
+    changed && (size != SizeClass::Slim || before != after || dots_changed)
+}
+
+/// The closed pill with Claude's dots and no music: the time on the left,
+/// the dots on the right, ending at `right`.
+fn draw_time_and_dots(p: &mut Painter, area: RectF, theme: &crate::config::Theme, right: f32, dots: &[crate::claude::Dot]) {
+    let time = clock::clock_text().0;
+    let bold = TextStyle { size: IDLE_TEXT, weight: 600, color: theme.text, ..TextStyle::default() };
+    let tw = p.text_width(&time, &bold).ceil() + 1.0;
+    // The time gives way when the dots need the room.
+    if area.x + 12.0 + tw + IDLE_GAP <= right - crate::claude::dots_width(dots.len()) {
+        p.text(&time, RectF { x: area.x + 12.0, y: area.y, w: tw, h: area.h }, &bold);
+    }
+    crate::claude::draw_dots(p, right, area.h, dots);
+}
+
+/// The thin line: the music's colour, Claude's dots, or half of each.
+fn draw_slim(p: &mut Painter, full: RectF, music: Option<crate::config::Rgba>, dots: &[crate::claude::Dot]) {
+    let half = (full.w - 4.0) / 2.0;
+    let (left, right) = match (music.is_some(), dots.is_empty()) {
+        (true, false) => (RectF { w: half, ..full }, RectF { x: full.x + half + 4.0, w: half, ..full }),
+        _ => (full, full),
+    };
+    if let Some(c) = music {
+        p.round_rect(left, full.h / 2.0, crate::config::Rgba(c.0, c.1, c.2, 0xCC));
+    }
+    crate::claude::draw_line(p, right, dots);
 }
 
 fn shape_of(island: &crate::config::IslandCfg, size: SizeClass, scale: f32) -> (f32, Option<crate::render::shoulder::Edge>, f32) {
@@ -233,6 +259,7 @@ fn make_panel(id: PanelId, tx: &EventSender) -> Box<dyn Panel> {
         PanelId::Clipboard => Box::new(crate::clipboard::panel::ClipPanel::new()),
         PanelId::Notifications => Box::new(crate::notifications::panel::NotifPanel::new(tx)),
         PanelId::Controls => Box::new(crate::controls::panel::ControlsPanel::new()),
+        PanelId::Claude => Box::new(crate::claude::panel::ClaudePanel::new(tx)),
     }
 }
 
@@ -678,7 +705,12 @@ impl App {
     fn rest_size(&self) -> SizeClass {
         let live = self.panels.iter().any(|p| p.live().is_some());
         let island = &self.cfg.current.island;
-        rest_size(self.presence, live, island.idle, island.music_line)
+        rest_size(self.presence, live, island.idle, island.music_line, !self.dots().is_empty())
+    }
+
+    /// Claude's marks for the closed island.
+    fn dots(&self) -> Vec<crate::claude::Dot> {
+        self.panels.iter().flat_map(|p| p.dots()).collect()
     }
 
     /// Whether music started or ended while closed, for another size.
@@ -770,6 +802,7 @@ impl App {
         let live = self.panels.iter().find_map(|p| p.live());
         // Without a picture there is no colour of its own to take.
         self.follow_music_colour(live.as_ref().filter(|l| l.art.is_some()).map(|l| l.color));
+        let dots = self.dots();
         let panels = &mut self.panels;
         let mut hits = Vec::new();
         let res = draw_on(self.visual.content_surface(), &self.dev.dwrite, &self.text, &theme, self.monitor.scale, |p| {
@@ -783,10 +816,7 @@ impl App {
                 }
                 SizeClass::Slim => {
                     // No room for art here: the line glows in the music's colour.
-                    if let Some(l) = &live {
-                        let c = l.color;
-                        p.round_rect(full, full.h / 2.0, crate::config::Rgba(c.0, c.1, c.2, 0xCC));
-                    }
+                    draw_slim(p, full, live.as_ref().map(|l| l.color), &dots);
                 }
                 SizeClass::Idle => {
                     let dot = panels.iter().find_map(|p| p.strip_indicator());
@@ -804,6 +834,8 @@ impl App {
                             Some(bmp) => p.image(bmp, r, 7.0),
                             None => p.icon('\u{E8D6}', r, 13.0, l.color),
                         }
+                        // Claude's dots sit left of the equaliser bars.
+                        crate::claude::draw_dots(p, full.x + full.w - LIVE_PAD - 4.0 - LIVE_BARS_W - 8.0, full.h, &dots);
                     }
                 }
                 // A popup on its way out has nothing left to show.
@@ -811,6 +843,10 @@ impl App {
                 SizeClass::Collapsed => {
                     let indicators: Vec<_> = panels.iter().filter_map(|p| p.strip_indicator()).collect();
                     let mut x = full.x + full.w - 14.0 - 16.0 * indicators.len() as f32;
+                    if !dots.is_empty() {
+                        let right = if indicators.is_empty() { full.x + full.w - 12.0 } else { x - 4.0 };
+                        draw_time_and_dots(p, full, &theme, right, &dots);
+                    }
                     for ind in indicators {
                         p.icon(ind.glyph, RectF { x, y: 0.0, w: 16.0, h: full.h }, 11.0, ind.color);
                         x += 16.0;
@@ -834,7 +870,9 @@ impl App {
             } else {
                 let _ = KillTimer(Some(self.hwnd()), TIMER_TICK);
             }
-            if self.size == SizeClass::Idle {
+            // The pill with Claude's dots and no music shows the time too.
+            let timed = self.size == SizeClass::Collapsed && !self.dots().is_empty() && !self.panels.iter().any(|p| p.live().is_some());
+            if self.size == SizeClass::Idle || timed {
                 let counting = self.panels.iter().any(|p| p.countdown().is_some());
                 SetTimer(Some(self.hwnd()), TIMER_IDLE, if counting { COUNTDOWN_MS } else { clock::delay_now() }, None);
             } else {
@@ -865,6 +903,7 @@ impl App {
     fn route_to_panels(&mut self, e: &AppEvent) {
         let hwnd = self.tx.hwnd();
         let before = self.panels.iter().find_map(|p| p.live()).map(|l| l.color);
+        let dots_before = self.dots();
         let mut changed = false;
         for p in self.panels.iter_mut() {
             let mut ctx = Ctx { cfg: &self.cfg.current, tx: &self.tx, hwnd, dev: &self.dev };
@@ -873,7 +912,7 @@ impl App {
         let after = self.panels.iter().find_map(|p| p.live()).map(|l| l.color);
         // About to change size: drawn again once it has.
         if !self.rest_changed() {
-            if needs_redraw(self.size, changed, before, after) {
+            if needs_redraw(self.size, changed, before, after, dots_before != self.dots()) {
                 self.redraw();
             }
             self.update_bars();
@@ -1150,7 +1189,8 @@ impl App {
             | AppEvent::ClipboardChanged
             | AppEvent::Notifications(_)
             | AppEvent::NotificationAccess(_)
-            | AppEvent::Controls(_) => self.route_to_panels(&e),
+            | AppEvent::Controls(_)
+            | AppEvent::Claude(_) => self.route_to_panels(&e),
             AppEvent::Volume { .. }
             | AppEvent::MicMuted(_)
             | AppEvent::CapsLock(_)
@@ -2129,11 +2169,24 @@ mod tests {
     #[test]
     fn slim_line_redraws_when_the_music_colour_changes() {
         let (a, b) = (Some(Rgba(1, 2, 3, 255)), Some(Rgba(9, 9, 9, 255)));
-        assert!(needs_redraw(SizeClass::Slim, true, a, b));
-        assert!(needs_redraw(SizeClass::Slim, true, None, a));
-        assert!(!needs_redraw(SizeClass::Slim, true, a, a));
-        assert!(needs_redraw(SizeClass::Collapsed, true, a, a));
-        assert!(!needs_redraw(SizeClass::Expanded, false, a, b));
+        assert!(needs_redraw(SizeClass::Slim, true, a, b, false));
+        assert!(needs_redraw(SizeClass::Slim, true, None, a, false));
+        assert!(!needs_redraw(SizeClass::Slim, true, a, a, false));
+        assert!(needs_redraw(SizeClass::Slim, true, a, a, true), "Claude's dots are on the line too");
+        assert!(needs_redraw(SizeClass::Collapsed, true, a, a, false));
+        assert!(!needs_redraw(SizeClass::Expanded, false, a, b, false));
+    }
+
+    #[test]
+    #[ignore = "a picture to look at"]
+    fn picture_closed_with_claude() {
+        let theme = crate::config::Theme::default();
+        let dots = crate::claude::tests::some_dots();
+        let area = RectF { x: 0.0, y: 0.0, w: 200.0, h: 34.0 };
+        crate::ui::painter::shot::clear("closed-claude", 200, 34, |p| draw_time_and_dots(p, area, &theme, 188.0, &dots));
+        crate::ui::painter::shot::clear("slim-claude", 120, 12, |p| {
+            draw_slim(p, RectF { x: 10.0, y: 4.0, w: 100.0, h: 4.0 }, Some(Rgba(0xFF, 0x7A, 0x59, 0xFF)), &dots)
+        });
     }
 
     #[test]

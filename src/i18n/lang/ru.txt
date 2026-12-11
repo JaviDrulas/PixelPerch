@@ -61,6 +61,7 @@ Check for updates	Проверить обновления
 Checking the link…	Проверка ссылки…
 Choose files	Выбрать файлы
 City	Город
+Claude	Claude
 Clear	Очистить
 Clear all	Очистить все
 Clear all?	Очистить все?
@@ -81,6 +82,7 @@ Closed corners	Углы в закрытом виде
 Closed height	Высота в закрытом виде
 Closed width	Ширина в закрытом виде
 Closing…	Закрытие…
+Clotch isn't running	Clotch не запущен
 Cloudy	Облачно
 Color filters	Цветовые фильтры
 Colors	Цвета
@@ -117,6 +119,7 @@ Delete it?	Удалить?
 Delete settings and history too	Также удалить параметры и журнал
 Disconnect	Отключиться
 Display	Дисплей
+Done	Готово
 Drag all	Перетащить все
 Drag over an area, or click a window  ·  Enter takes everything  ·  Esc	Выделите область или щелкните окно  ·  Enter — весь экран  ·  Esc
 Drive {}	Диск {}
@@ -128,6 +131,7 @@ Duplicate	Повторяющийся
 Dynamic Island and dock	Динамический остров и док
 Empty pill	Пустая капсула
 End	Завершить
+Ended	Закрыта
 Energy saver	Экономия энергии
 Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes	Enter — открыть  ·  Ctrl+Enter — показать папку  ·  Esc — закрыть
 Events from the calendars you use	События из ваших календарей
@@ -185,6 +189,7 @@ How thick the line is over maximised windows	Толщина линии над р
 Icon size	Размер значков
 Icon zoom	Увеличение значков
 Icons grow under the pointer	Значки увеличиваются под указателем
+Idle	Простаивает
 Images	Изображения
 In Explorer and on the desktop; arrow keys go on, Space or Esc closes	В проводнике и на рабочем столе; стрелки — дальше, Пробел или Esc — закрыть
 In {} days	Через {} дн.
@@ -267,9 +272,11 @@ Nearby sharing	Обмен с устройствами поблизости
 Needs Office or LibreOffice (free)	Нужен Office или LibreOffice (бесплатно)
 Needs a password: opening Windows' Wi-Fi list	Нужен пароль: открываем список Wi-Fi Windows
 Network and internet	Сеть и Интернет
+New	Новое
 New note	Новая заметка
 New notifications drop down from the island	Новые уведомления выпадают из острова
 New notifications from your apps show up here	Здесь появляются новые уведомления от приложений
+New order	Новое задание
 New wallpaper every day	Новые обои каждый день
 Next to the original, which is unchanged	Рядом с оригиналом, который не изменяется
 Next: {}	Далее: {}
@@ -284,6 +291,7 @@ No output device	Нет устройства вывода
 No paired devices	Нет сопряженных устройств
 No place by that name	Место с таким названием не найдено
 No screenshot	Нет снимка экрана
+No sessions	Нет сессий
 No sound device	Нет звукового устройства
 No wireless displays found	Беспроводные дисплеи не найдены
 None. Use the bell-off button on a notification to mute its app.	Нет. Чтобы заглушить приложение, нажмите кнопку с перечеркнутым колокольчиком в его уведомлении.
@@ -439,6 +447,8 @@ Space	Космос
 Space between an island dock and the screen edge	Расстояние между доком-островом и краем экрана
 Speakers	Динамики
 Start	Пуск
+Start Clotch to see your Claude sessions here.	Запустите Clotch, чтобы видеть здесь сессии Claude.
+Start one with New order.	Начните с «Новое задание».
 Start settings	Параметры меню «Пуск»
 Start with Windows	Запускать вместе с Windows
 Startup apps	Автозагрузка
@@ -543,6 +553,7 @@ Voice access	Голосовой доступ
 Volume	Громкость
 Volume mixer	Микшер громкости
 Wait for this one first	Сначала дождитесь завершения этого
+Waiting for you	Ждёт вас
 Wallpaper	Обои
 Wallpapers	Обои
 Weather	Погода
@@ -585,6 +596,7 @@ Windows' picture support is missing	В Windows нет поддержки изо�
 Windows' search isn't running, so files are left out	Поиск Windows не запущен, поэтому файлы не показываются
 With Auto-hide on	При включенном автоскрытии
 With more than one screen	При нескольких экранах
+Working	Работает
 Working on it…	Выполняется…
 Write something down…	Запишите что-нибудь…
 W{}	Нед. {}
@@ -603,6 +615,7 @@ there is no app to update	нет приложения для обновлени�
 under 1 min	менее 1 мин
 {} PDFs	PDF: {}
 {} a day	{} в день
+{} active	Активных: {}
 {} bytes	{} Б
 {} days ago	{} дн. назад
 {} documents	Документов: {}

@@ -26,6 +26,7 @@ pub enum PanelId {
     Clipboard,
     Notifications,
     Controls,
+    Claude,
 }
 
 impl PanelId {
@@ -45,6 +46,7 @@ impl PanelId {
             PanelId::Clipboard => "clipboard",
             PanelId::Notifications => "notifications",
             PanelId::Controls => "controls",
+            PanelId::Claude => "claude",
         }
     }
 
@@ -64,6 +66,7 @@ impl PanelId {
             "clipboard" => Some(PanelId::Clipboard),
             "notifications" => Some(PanelId::Notifications),
             "controls" => Some(PanelId::Controls),
+            "claude" => Some(PanelId::Claude),
             _ => None,
         }
     }
@@ -85,6 +88,7 @@ impl PanelId {
             PanelId::Clipboard => k!("Clipboard"),
             PanelId::Notifications => k!("Notifications"),
             PanelId::Controls => k!("Quick Controls"),
+            PanelId::Claude => k!("Claude"),
         }
     }
 
@@ -105,6 +109,7 @@ impl PanelId {
             PanelId::Clipboard => '\u{E77F}',
             PanelId::Notifications => '\u{EA8F}',
             PanelId::Controls => '\u{E713}',
+            PanelId::Claude => '\u{E8BD}',
         }
     }
 }
@@ -203,6 +208,10 @@ pub trait Panel {
     /// Something live to show on the closed island (music playing).
     fn live(&self) -> Option<Live> {
         None
+    }
+    /// Marks for the closed island (Claude sessions).
+    fn dots(&self) -> Vec<crate::claude::Dot> {
+        Vec::new()
     }
 }
 
