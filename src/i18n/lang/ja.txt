@@ -533,6 +533,7 @@ Update	更新
 Update ready	更新の準備ができました
 Updated	更新しました
 Updates	更新
+Updates are brought in by hand	更新は手動で取り込みます
 Updates come from the Microsoft Store	更新は Microsoft Store から配信されます
 Use PixelPerch's taskbar	PixelPerch のタスクバーを使う
 VPN	VPN

@@ -533,6 +533,7 @@ Update	Atualizar
 Update ready	Atualização pronta
 Updated	Atualizado
 Updates	Atualizações
+Updates are brought in by hand	As atualizações são trazidas à mão
 Updates come from the Microsoft Store	As atualizações vêm da Microsoft Store
 Use PixelPerch's taskbar	Usar a barra de tarefas do PixelPerch
 VPN	VPN

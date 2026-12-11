@@ -975,6 +975,7 @@ fn update_words(s: &Status) -> (Option<String>, &'static str, Hit) {
     let check = |words: &str| ((!words.is_empty()).then(|| words.to_string()), tr("Check for updates"), Hit::CheckUpdate);
     match s {
         Status::Unknown if crate::store::STORE => check(tr("Updates come from the Microsoft Store")),
+        Status::Unknown if crate::update::FORK => check(tr("Updates are brought in by hand")),
         Status::Unknown => check(""),
         Status::Looking => check(tr("Looking…")),
         Status::Latest => check(tr("This is the newest")),
@@ -986,7 +987,7 @@ fn update_words(s: &Status) -> (Option<String>, &'static str, Hit) {
 fn draw_updates(p: &mut Painter, ptr: &Pointer, r: RectF, status: &Status, hits: &mut Vec<(RectF, Hit)>) {
     let (words, label, hit) = update_words(status);
     let st = TextStyle { size: 12.0, color: faint(0xD8), ..TextStyle::default() };
-    let version = trf("Version {}", &[&env!("CARGO_PKG_VERSION")]);
+    let version = trf("Version {}", &[&crate::update::VERSION]);
     let line = match words {
         Some(w) => format!("{version} · {w}"),
         None => version,

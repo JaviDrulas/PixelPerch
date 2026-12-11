@@ -6,6 +6,25 @@ Windows 11. One Rust program of about 2 MB, no framework, no web view. The
 and what to watch out for. Keep it true: when you change something described
 here, change it here too.
 
+## This fork: Clotch inside
+
+This is a fork of `Rover1218/PixelPerch` (the remote `upstream`) with one thing
+added: the island shows the Claude Code sessions that Clotch (another app on
+this PC) watches. Everything else below is the original's and still holds.
+
+- **Keep the difference small.** What is ours lives in `src/claude/`; the other
+  files get a line or two each. A new version of the original is merged, not
+  copied over.
+- **It never looks for updates** (`update::FORK`): the original's setup would
+  take this copy's place. "Look for updates" in Settings opens the fork's page.
+  The version shown is `update::VERSION` ("1.2.7-clotch"); `CARGO_PKG_VERSION`
+  stays the original's.
+- **Installing it**: `cargo build --release`, then
+  `target\release\pixelperch.exe --update "%LOCALAPPDATA%\Programs\PixelPerch"`.
+  That keeps `data\` and the package identity (notifications).
+- On this PC Rust is on `C:` in the usual place; the `E:\Rust` note below is for
+  the original's owner.
+
 ## Commands
 
 ```powershell

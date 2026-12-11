@@ -435,7 +435,7 @@ fn draw_head(p: &mut Painter) {
     let title = TextStyle { size: 22.0, weight: 700, color: WHITE, ..TextStyle::default() };
     p.text("PixelPerch", RectF { x: PAD + 60.0, y: 26.0, w: 240.0, h: 30.0 }, &title);
     let sub = TextStyle { size: 12.0, color: faint(0x96), ..TextStyle::default() };
-    p.text(&trf("Version {}", &[&env!("CARGO_PKG_VERSION")]), RectF { x: PAD + 60.0, y: 55.0, w: 240.0, h: 18.0 }, &sub);
+    p.text(&trf("Version {}", &[&crate::update::VERSION]), RectF { x: PAD + 60.0, y: 55.0, w: 240.0, h: 18.0 }, &sub);
 }
 
 fn draw_text(p: &mut Painter, r: RectF, title: &str, text: &str) {

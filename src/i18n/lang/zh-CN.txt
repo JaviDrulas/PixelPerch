@@ -533,6 +533,7 @@ Update	更新
 Update ready	更新已就绪
 Updated	已更新
 Updates	更新
+Updates are brought in by hand	更新需手动引入
 Updates come from the Microsoft Store	更新来自 Microsoft Store
 Use PixelPerch's taskbar	使用 PixelPerch 的任务栏
 VPN	VPN

@@ -533,6 +533,7 @@ Update	Update
 Update ready	Update bereit
 Updated	Aktualisiert
 Updates	Updates
+Updates are brought in by hand	Updates werden von Hand eingespielt
 Updates come from the Microsoft Store	Updates kommen aus dem Microsoft Store
 Use PixelPerch's taskbar	Taskleiste von PixelPerch verwenden
 VPN	VPN

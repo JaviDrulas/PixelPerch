@@ -533,6 +533,7 @@ Update	Обновить
 Update ready	Обновление готово
 Updated	Обновлено
 Updates	Обновления
+Updates are brought in by hand	Обновления устанавливаются вручную
 Updates come from the Microsoft Store	Обновления приходят из Microsoft Store
 Use PixelPerch's taskbar	Использовать панель задач PixelPerch
 VPN	VPN
