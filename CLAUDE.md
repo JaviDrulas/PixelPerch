@@ -28,7 +28,11 @@ this PC) watches. Everything else below is the original's and still holds.
   (25 s at most), so this isn't polling; without Clotch it asks again every
   30 s. The question also carries `isla=x,y,w,h,r,R,hangs` (`Spot`: the
   closed island's place in pixels, set by `App::place`), so Clotch's order box
-  can grow out of the island. `mod.rs` has the types, the parsing and the dots; `panel.rs` is the
+  can grow out of the island, and `tema=tint,text,subtext,accent,glass`
+  (`Look`: the theme's colours as RRGGBBAA, set by `App::tell_look`; the
+  wallpaper theme's exist only here), so Clotch's windows wear them.
+  Hovering the dots of the closed pill opens the Claude tab
+  (`over_dots`, `App::pointing_at_dots`); the rest opens the last tab. `mod.rs` has the types, the parsing and the dots; `panel.rs` is the
   "Claude" tab (a row opens `clotch://sesion/<id>`, "New order" opens
   `clotch://caja`) and the "Waiting for you" popup (`[claude] popup`). Its tab
   wears Claude's logo instead of a glyph (`PanelId::brand`, drawn by

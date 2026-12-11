@@ -195,6 +195,19 @@ fn needs_redraw(size: SizeClass, changed: bool, before: Option<crate::config::Rg
     changed && (size != SizeClass::Slim || before != after || dots_changed)
 }
 
+/// Where Claude's dots end in the closed pill `full`: left of the equaliser
+/// bars while music plays, else left of the `indicators`.
+fn dots_right(full: RectF, live: bool, indicators: usize) -> f32 {
+    let edge = full.x + full.w;
+    if live {
+        edge - LIVE_PAD - 4.0 - LIVE_BARS_W - 8.0
+    } else if indicators == 0 {
+        edge - 12.0
+    } else {
+        edge - 14.0 - 16.0 * indicators as f32 - 4.0
+    }
+}
+
 /// The closed pill with Claude's dots and no music: the time on the left,
 /// the dots on the right, ending at `right`.
 fn draw_time_and_dots(p: &mut Painter, area: RectF, theme: &crate::config::Theme, right: f32, dots: &[crate::claude::Dot]) {
@@ -397,6 +410,7 @@ impl App {
             log::debug(&format!("clipboard listener failed: {e}"));
         }
         app.apply_autostart();
+        app.tell_look();
         app.look_at_wallpaper(false);
         match update::finish() {
             Some(Finished::New) => app.note(GLYPH_UPDATE, tr("Updated"), &trf("This is PixelPerch {}", &[&update::VERSION])),
@@ -766,6 +780,28 @@ impl App {
         Ok(())
     }
 
+    /// Whether the pointer, at screen `x`, is over the dots of the closed pill.
+    fn pointing_at_dots(&self, x: i32) -> bool {
+        if self.size != SizeClass::Collapsed {
+            return false;
+        }
+        let (cw, ch) = island_size_dip(&self.cfg.current.island, self.size);
+        let sh = crate::layout::shoulder_dip(&self.cfg.current.island, self.size);
+        let full = RectF { x: sh, y: 0.0, w: cw - 2.0 * sh, h: ch };
+        let live = self.panels.iter().any(|p| p.live().is_some());
+        let indicators = self.panels.iter().filter(|p| p.strip_indicator().is_some()).count();
+        let at = (x - self.target_rect.left) as f32 / self.monitor.scale;
+        crate::claude::over_dots(at, dots_right(full, live, indicators), self.dots().len())
+    }
+
+    /// Clotch's windows wear the island's colours: say which they are now.
+    /// The music's lean is left out, it comes and goes with every song.
+    fn tell_look(&self) {
+        let t = self.cfg.current.active_theme();
+        let glass = t.backdrop == crate::config::Backdrop::Glass && crate::render::transparency_enabled();
+        crate::claude::set_look(crate::claude::Look { tint: t.tint, text: t.text, subtext: t.subtext, accent: t.accent, glass });
+    }
+
     /// Clotch's order box grows out of the closed island: say where that is.
     fn tell_spot(&self) {
         let (island, scale) = (&self.cfg.current.island, self.monitor.scale);
@@ -856,7 +892,7 @@ impl App {
                             None => p.icon('\u{E8D6}', r, 13.0, l.color),
                         }
                         // Claude's dots sit left of the equaliser bars.
-                        crate::claude::draw_dots(p, full.x + full.w - LIVE_PAD - 4.0 - LIVE_BARS_W - 8.0, full.h, &dots);
+                        crate::claude::draw_dots(p, dots_right(full, true, 0), full.h, &dots);
                     }
                 }
                 // A popup on its way out has nothing left to show.
@@ -865,8 +901,7 @@ impl App {
                     let indicators: Vec<_> = panels.iter().filter_map(|p| p.strip_indicator()).collect();
                     let mut x = full.x + full.w - 14.0 - 16.0 * indicators.len() as f32;
                     if !dots.is_empty() {
-                        let right = if indicators.is_empty() { full.x + full.w - 12.0 } else { x - 4.0 };
-                        draw_time_and_dots(p, full, &theme, right, &dots);
+                        draw_time_and_dots(p, full, &theme, dots_right(full, false, indicators.len()), &dots);
                     }
                     for ind in indicators {
                         p.icon(ind.glyph, RectF { x, y: 0.0, w: 16.0, h: full.h }, 11.0, ind.color);
@@ -1270,6 +1305,7 @@ impl App {
     }
 
     fn set_island_theme(&mut self) {
+        self.tell_look();
         if let Err(e) = self.visual.set_theme(&self.island_theme()) {
             log::debug(&format!("theme failed: {e}"));
         }
@@ -1441,6 +1477,11 @@ impl App {
             self.pick_first_tab();
             let ids: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
             self.active = tab_on_open(self.popups.current(now), &ids, self.active);
+            // Pointing at Claude's dots asks for Claude's tab.
+            if let Some(claude) = ids.iter().position(|id| *id == PanelId::Claude).filter(|_| self.pointing_at_dots(pt.x)) {
+                self.active = claude;
+                self.stood_in = false;
+            }
             self.expand();
             return;
         }

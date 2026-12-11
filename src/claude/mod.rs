@@ -196,6 +196,47 @@ pub fn spot() -> Option<Spot> {
     SPOT.lock().ok().and_then(|s| *s)
 }
 
+/// The island's colours right now. Clotch is told, so its windows wear the
+/// same ones: the wallpaper theme's are worked out here and kept nowhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    pub tint: Rgba,
+    pub text: Rgba,
+    pub subtext: Rgba,
+    pub accent: Rgba,
+    /// See-through, with Windows' blur behind.
+    pub glass: bool,
+}
+
+impl Look {
+    /// As Clotch reads it in the question.
+    pub fn query(&self) -> String {
+        let hex = |c: Rgba| format!("{:02X}{:02X}{:02X}{:02X}", c.0, c.1, c.2, c.3);
+        format!("tema={},{},{},{},{}", hex(self.tint), hex(self.text), hex(self.subtext), hex(self.accent), u8::from(self.glass))
+    }
+}
+
+static LOOK: std::sync::Mutex<Option<Look>> = std::sync::Mutex::new(None);
+
+pub fn set_look(l: Look) {
+    if let Ok(mut now) = LOOK.lock() {
+        *now = Some(l);
+    }
+}
+
+pub fn look() -> Option<Look> {
+    LOOK.lock().ok().and_then(|l| *l)
+}
+
+/// Room around the dots that still counts as pointing at them.
+const DOTS_REACH: f32 = 8.0;
+
+/// Whether `x` (from the island's left edge) points at the `n` dots of a row
+/// that ends at `right`.
+pub fn over_dots(x: f32, right: f32, n: usize) -> bool {
+    n > 0 && x >= right - dots_width(n) - DOTS_REACH && x <= right + DOTS_REACH
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -203,6 +244,22 @@ pub(crate) mod tests {
 
     pub fn one(project: &str, color: &str, state: State, unseen: bool, last: &str) -> Session {
         Session { id: format!("id-{project}"), project: project.into(), color: Rgba::parse(color).unwrap_or(GREY), state, unseen, last: last.into() }
+    }
+
+    #[test]
+    fn pointing_at_the_dots_is_told_from_the_rest_of_the_island() {
+        // Two dots ending at 188: they take 165..188.
+        assert!(over_dots(170.0, 188.0, 2));
+        assert!(over_dots(160.0, 188.0, 2), "a little to the left still counts");
+        assert!(over_dots(194.0, 188.0, 2));
+        assert!(!over_dots(100.0, 188.0, 2), "the time is not the dots");
+        assert!(!over_dots(180.0, 188.0, 0), "no dots, nothing to point at");
+    }
+
+    #[test]
+    fn the_look_goes_in_the_question() {
+        let look = Look { tint: Rgba(0x1E, 0x24, 0x2B, 0xB8), text: Rgba(255, 255, 255, 255), subtext: Rgba(255, 255, 255, 0x99), accent: Rgba(0x2B, 0xE4, 0xEA, 255), glass: true };
+        assert_eq!(look.query(), "tema=1E242BB8,FFFFFFFF,FFFFFF99,2BE4EAFF,1");
     }
 
     #[test]
