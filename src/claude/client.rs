@@ -99,4 +99,20 @@ mod tests {
         assert_eq!(url(8770, None), "http://127.0.0.1:8770/state");
         assert_eq!(url(8771, Some(12)), "http://127.0.0.1:8771/state?since=12");
     }
+
+    /// Needs a Clotch on `NP_CLAUDE_PORT` (8770). Says how many sessions and
+    /// how long the held question took, never what the sessions say.
+    #[test]
+    #[ignore = "asks the Clotch running on this PC"]
+    fn a_held_question_is_waited_for() {
+        let port = std::env::var("NP_CLAUDE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8770);
+        let net = Net::new().unwrap();
+        let first = net.json(&url(port, None)).unwrap().unwrap();
+        let (version, sessions) = parse(&first).unwrap();
+        let began = Instant::now();
+        // An error here would be the HTTP client giving up before Clotch answers.
+        let held = net.json(&url(port, Some(version))).unwrap().unwrap();
+        let (after, _) = parse(&held).unwrap();
+        println!("{} sessions, version {version} -> {after} after {:.1} s", sessions.len(), began.elapsed().as_secs_f32());
+    }
 }
