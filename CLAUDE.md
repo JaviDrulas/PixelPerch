@@ -14,7 +14,8 @@ this PC) watches. Everything else below is the original's and still holds.
 
 - **Keep the difference small.** What is ours lives in `src/claude/`; the other
   files get a line or two each. A new version of the original is merged, not
-  copied over.
+  copied over: `scripts\sync-upstream.ps1` fetches it, merges and runs the tests
+  (`-Check` only says what is new). It never pushes or installs.
 - **It never looks for updates** (`update::FORK`): the original's setup would
   take this copy's place. "Look for updates" in Settings opens the fork's page.
   The version shown is `update::VERSION` ("1.2.7-clotch"); `CARGO_PKG_VERSION`
