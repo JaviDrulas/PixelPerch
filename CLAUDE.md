@@ -28,7 +28,9 @@ this PC) watches. Everything else below is the original's and still holds.
   (25 s at most), so this isn't polling; without Clotch it asks again every
   30 s. `mod.rs` has the types, the parsing and the dots; `panel.rs` is the
   "Claude" tab (a row opens `clotch://sesion/<id>`, "New order" opens
-  `clotch://caja`) and the "Waiting for you" popup (`[claude] popup`).
+  `clotch://caja`) and the "Waiting for you" popup (`[claude] popup`). Its tab
+  wears Claude's logo instead of a glyph (`PanelId::brand`, drawn by
+  `draw_tabs`): in its own colour while open, grey like the others while not.
 - **Dots on the closed island**: a tab gives them with `Panel::dots()`. One per
   session that works, waits or has news, five at most and then "+N". With dots
   a hidden-when-idle island comes back as the pill (`presence::rest_size`), and

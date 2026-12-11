@@ -31,14 +31,14 @@ brands! {
 }
 
 /// The logos drawn so far, ready to be drawn again. One-coloured ones take
-/// the text's colour.
+/// the text's colour. The last of the key: all in that one colour.
 #[derive(Default)]
-pub struct Brands(HashMap<(Brand, Rgba), Option<ID2D1SvgDocument>>);
+pub struct Brands(HashMap<(Brand, Rgba, bool), Option<ID2D1SvgDocument>>);
 
 impl Brands {
     pub fn draw(&mut self, p: &mut Painter, brand: Brand, r: RectF) {
         let c = p.theme.text;
-        let ready = self.0.entry((brand, c)).or_insert_with(|| {
+        let ready = self.0.entry((brand, c, false)).or_insert_with(|| {
             let svg = brand.svg().replace("currentColor", &format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2));
             p.load_svg(&svg).inspect_err(|e| crate::log::debug(&format!("logo {brand:?}: {e}"))).ok()
         });
@@ -46,12 +46,49 @@ impl Brands {
             p.svg(doc, r);
         }
     }
+
+    /// The logo all in `c`, as a tab's icon is while another tab is open.
+    pub fn draw_plain(&mut self, p: &mut Painter, brand: Brand, r: RectF, c: Rgba) {
+        let ready = self.0.entry((brand, c, true)).or_insert_with(|| {
+            p.load_svg(&in_one_colour(brand.svg(), c)).inspect_err(|e| crate::log::debug(&format!("logo {brand:?}: {e}"))).ok()
+        });
+        if let Some(doc) = ready {
+            p.svg(doc, r);
+        }
+    }
+}
+
+/// `svg` with every fill turned into `c`.
+fn in_one_colour(svg: &str, c: Rgba) -> String {
+    let to = format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2);
+    // The colour's own see-through goes on the whole drawing.
+    let svg = svg.replacen("<svg", &format!("<svg opacity=\"{:.3}\"", c.3 as f32 / 255.0), 1);
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg.as_str();
+    while let Some(at) = rest.find("fill=\"") {
+        let from = at + 6;
+        let Some(len) = rest[from..].find('"') else { break };
+        out.push_str(&rest[..from]);
+        // "none" stays: it is a hole, not a colour.
+        out.push_str(if &rest[from..from + len] == "none" { "none" } else { &to });
+        rest = &rest[from + len..];
+    }
+    out.push_str(rest);
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ui::painter::shot;
+
+    #[test]
+    fn a_logo_in_one_colour_keeps_its_holes() {
+        let svg = r##"<svg><path fill="#D97757" d="M0 0"/><path fill="none" d="M1 1"/><path fill="currentColor"/></svg>"##;
+        let grey = in_one_colour(svg, Rgba(0x80, 0x90, 0xA0, 0xFF));
+        assert_eq!(grey, r##"<svg opacity="1.000"><path fill="#8090a0" d="M0 0"/><path fill="none" d="M1 1"/><path fill="#8090a0"/></svg>"##);
+        assert_eq!(in_one_colour("<svg/>", Rgba(0, 0, 0, 0x80)), r#"<svg opacity="0.502"/>"#);
+    }
 
     #[test]
     fn windows_can_draw_every_logo() {

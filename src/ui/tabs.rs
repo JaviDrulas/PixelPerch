@@ -5,11 +5,14 @@ use crate::layout::RectF;
 use crate::panels::PanelId;
 use crate::ui::hit::{Action, HitRegion};
 use crate::config::Rgba;
+use crate::ui::brand::Brands;
 use crate::ui::painter::{Align, Painter, TextStyle};
 
 pub const TAB_ROW_HEIGHT: f32 = 40.0;
 const TAB_SIZE: f32 = 32.0;
 const TAB_GAP: f32 = 4.0;
+/// A logo's side: as large as the glyphs look.
+const LOGO: f32 = 16.0;
 
 /// Kept free on both sides of the tabs: an arrow to update with fits there.
 const SIDE: f32 = 44.0;
@@ -52,7 +55,7 @@ pub fn draw_update(p: &mut Painter, full: RectF, tabs: usize, hits: &mut Vec<Hit
 
 /// Draws tab icons centred in the top row (the active one bright with a dot
 /// under it) and returns the remaining area.
-pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelId, hits: &mut Vec<HitRegion>) -> RectF {
+pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelId, brands: &mut Brands, hits: &mut Vec<HitRegion>) -> RectF {
     let (mut x, step) = row(full, order.len());
     let y = full.y + (TAB_ROW_HEIGHT - TAB_SIZE) / 2.0 + 4.0;
     let theme = p.theme.clone();
@@ -60,7 +63,15 @@ pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelI
         let r = RectF { x, y, w: step, h: TAB_SIZE };
         let selected = id == active;
         let color = if selected { theme.text } else { theme.subtext };
-        p.icon(id.glyph(), RectF { h: TAB_SIZE - 6.0, ..r }, 15.0, color);
+        match id.brand() {
+            // A service's tab wears its logo: in its own colours while open,
+            // grey like the others while not.
+            Some(b) => {
+                let at = RectF { x: r.x + (step - LOGO) / 2.0, y: r.y + (TAB_SIZE - 6.0 - LOGO) / 2.0, w: LOGO, h: LOGO };
+                if selected { brands.draw(p, b, at) } else { brands.draw_plain(p, b, at, color) }
+            }
+            None => p.icon(id.glyph(), RectF { h: TAB_SIZE - 6.0, ..r }, 15.0, color),
+        }
         if selected {
             p.round_rect(RectF { x: r.x + step / 2.0 - 2.0, y: r.y + TAB_SIZE - 6.0, w: 4.0, h: 4.0 }, 1.0, theme.text);
         }

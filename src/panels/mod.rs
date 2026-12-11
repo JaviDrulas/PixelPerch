@@ -112,6 +112,14 @@ impl PanelId {
             PanelId::Claude => '\u{E8BD}',
         }
     }
+
+    /// The logo a tab wears in place of its glyph, where it is a service's.
+    pub fn brand(self) -> Option<crate::ui::brand::Brand> {
+        match self {
+            PanelId::Claude => Some(crate::ui::brand::Brand::Claude),
+            _ => None,
+        }
+    }
 }
 
 /// Panels in config order; unknown names and duplicates are dropped.
