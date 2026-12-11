@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
-use super::{News, parse};
+use super::{News, Spot, parse};
 use crate::events::{AppEvent, EventSender};
 use crate::net::{self, Net};
 
@@ -40,11 +40,12 @@ impl Drop for Reader {
     }
 }
 
-pub fn url(port: u16, since: Option<u64>) -> String {
-    match since {
-        Some(v) => format!("http://127.0.0.1:{port}/state?since={v}"),
-        None => format!("http://127.0.0.1:{port}/state"),
-    }
+/// The question also says where the island is: Clotch's order box grows out
+/// of it. A held question can carry an old place; the next one puts it right.
+pub fn url(port: u16, since: Option<u64>, spot: Option<Spot>) -> String {
+    let said: Vec<String> = since.map(|v| format!("since={v}")).into_iter().chain(spot.map(|s| s.query())).collect();
+    let mark = if said.is_empty() { "" } else { "?" };
+    format!("http://127.0.0.1:{port}/state{mark}{}", said.join("&"))
 }
 
 /// Sleeps in short steps, to end soon once stopped.
@@ -67,7 +68,7 @@ fn run(tx: &EventSender, stop: &AtomicBool, port: &AtomicU16) {
             (asked, version) = (p, None);
         }
         let began = Instant::now();
-        let answer = net.json(&url(p, version));
+        let answer = net.json(&url(p, version, super::spot()));
         if stop.load(Ordering::Relaxed) {
             return;
         }
@@ -96,8 +97,15 @@ mod tests {
 
     #[test]
     fn first_everything_then_only_what_is_new() {
-        assert_eq!(url(8770, None), "http://127.0.0.1:8770/state");
-        assert_eq!(url(8771, Some(12)), "http://127.0.0.1:8771/state?since=12");
+        assert_eq!(url(8770, None, None), "http://127.0.0.1:8770/state");
+        assert_eq!(url(8771, Some(12), None), "http://127.0.0.1:8771/state?since=12");
+    }
+
+    #[test]
+    fn the_question_says_where_the_island_is() {
+        let spot = Spot { x: 860, y: 0, w: 200, h: 34, radius: 17, open_radius: 28, hangs: true };
+        assert_eq!(url(8770, None, Some(spot)), "http://127.0.0.1:8770/state?isla=860,0,200,34,17,28,1");
+        assert_eq!(url(8770, Some(3), Some(Spot { x: -1920, hangs: false, ..spot })), "http://127.0.0.1:8770/state?since=3&isla=-1920,0,200,34,17,28,0");
     }
 
     /// Needs a Clotch on `NP_CLAUDE_PORT` (8770). Says how many sessions and
@@ -107,11 +115,11 @@ mod tests {
     fn a_held_question_is_waited_for() {
         let port = std::env::var("NP_CLAUDE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8770);
         let net = Net::new().unwrap();
-        let first = net.json(&url(port, None)).unwrap().unwrap();
+        let first = net.json(&url(port, None, None)).unwrap().unwrap();
         let (version, sessions) = parse(&first).unwrap();
         let began = Instant::now();
         // An error here would be the HTTP client giving up before Clotch answers.
-        let held = net.json(&url(port, Some(version))).unwrap().unwrap();
+        let held = net.json(&url(port, Some(version), None)).unwrap().unwrap();
         let (after, _) = parse(&held).unwrap();
         println!("{} sessions, version {version} -> {after} after {:.1} s", sessions.len(), began.elapsed().as_secs_f32());
     }

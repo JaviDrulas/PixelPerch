@@ -762,7 +762,24 @@ impl App {
         self.size = size;
         self.target_rect = target;
         self.update_volume_keys();
+        self.tell_spot();
         Ok(())
+    }
+
+    /// Clotch's order box grows out of the closed island: say where that is.
+    fn tell_spot(&self) {
+        let (island, scale) = (&self.cfg.current.island, self.monitor.scale);
+        let rest = self.rest_size();
+        let r = island_rect(self.monitor.rect, scale, island, rest);
+        crate::claude::set_spot(crate::claude::Spot {
+            x: r.left,
+            y: r.top,
+            w: r.width(),
+            h: r.height(),
+            radius: crate::layout::corner_radius(island, rest, scale).round() as i32,
+            open_radius: crate::layout::corner_radius(island, SizeClass::Expanded, scale).round() as i32,
+            hangs: island.shape == crate::config::Shape::Hanging || rest == SizeClass::Slim,
+        });
     }
 
     fn move_window(&mut self, r: RectI) -> Result<()> {

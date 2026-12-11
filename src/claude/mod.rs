@@ -161,6 +161,41 @@ pub fn draw_line(p: &mut Painter, r: RectF, dots: &[Dot]) {
     }
 }
 
+/// Where the closed island sits on the screen, in pixels, and how round it
+/// is closed and open. Clotch is told, so its order box can grow out of the
+/// island the way the open island does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Spot {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub radius: i32,
+    pub open_radius: i32,
+    /// It hangs from the screen's edge: square on top.
+    pub hangs: bool,
+}
+
+impl Spot {
+    /// As Clotch reads it in the question.
+    pub fn query(&self) -> String {
+        format!("isla={},{},{},{},{},{},{}", self.x, self.y, self.w, self.h, self.radius, self.open_radius, u8::from(self.hangs))
+    }
+}
+
+/// Written by the window's thread, read by the one that asks Clotch.
+static SPOT: std::sync::Mutex<Option<Spot>> = std::sync::Mutex::new(None);
+
+pub fn set_spot(s: Spot) {
+    if let Ok(mut now) = SPOT.lock() {
+        *now = Some(s);
+    }
+}
+
+pub fn spot() -> Option<Spot> {
+    SPOT.lock().ok().and_then(|s| *s)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;

@@ -26,7 +26,9 @@ this PC) watches. Everything else below is the original's and still holds.
 - **`src/claude/`**: `client.rs` asks Clotch `GET 127.0.0.1:<port>/state?since=<n>`
   (`[claude] port`, 8770). Clotch holds the question until something changes
   (25 s at most), so this isn't polling; without Clotch it asks again every
-  30 s. `mod.rs` has the types, the parsing and the dots; `panel.rs` is the
+  30 s. The question also carries `isla=x,y,w,h,r,R,hangs` (`Spot`: the
+  closed island's place in pixels, set by `App::place`), so Clotch's order box
+  can grow out of the island. `mod.rs` has the types, the parsing and the dots; `panel.rs` is the
   "Claude" tab (a row opens `clotch://sesion/<id>`, "New order" opens
   `clotch://caja`) and the "Waiting for you" popup (`[claude] popup`). Its tab
   wears Claude's logo instead of a glyph (`PanelId::brand`, drawn by
