@@ -33,6 +33,7 @@ Apps listed in the Task Manager tab	Apps im Tab „Task-Manager“
 Apps on each screen	Apps auf jedem Bildschirm
 Apps, Windows settings and your files, by name	Apps, Windows-Einstellungen und Ihre Dateien nach Namen
 Area	Bereich
+Ask anything	Frag irgendwas
 Auto	Auto
 Auto-hide	Automatisch ausblenden
 Background	Hintergrund
@@ -82,6 +83,7 @@ Closed corners	Ecken (geschlossen)
 Closed height	Höhe (geschlossen)
 Closed width	Breite (geschlossen)
 Closing…	Wird geschlossen…
+Clotch didn't take the order	Clotch hat den Auftrag nicht angenommen
 Clotch isn't running	Clotch läuft nicht
 Cloudy	Bewölkt
 Color filters	Farbfilter
@@ -276,7 +278,6 @@ New	Neu
 New note	Neue Notiz
 New notifications drop down from the island	Neue Benachrichtigungen klappen aus der Insel herunter
 New notifications from your apps show up here	Neue Benachrichtigungen Ihrer Apps erscheinen hier
-New order	Neuer Auftrag
 New wallpaper every day	Jeden Tag ein neuer Hintergrund
 Next to the original, which is unchanged	Neben dem Original, das unverändert bleibt
 Next: {}	Nächster: {}
@@ -418,6 +419,7 @@ Search on the dock	Suche im Dock
 Search the web for “{}”	Im Web nach „{}“ suchen
 Second screen only	Nur zweiter Bildschirm
 Secured	Gesichert
+Sending…	Wird gesendet…
 Set up	Einrichten
 Setting up	Wird eingerichtet
 Settings	Einstellungen
@@ -448,7 +450,6 @@ Space between an island dock and the screen edge	Abstand zwischen Insel-Dock und
 Speakers	Lautsprecher
 Start	Start
 Start Clotch to see your Claude sessions here.	Starte Clotch, um deine Claude-Sitzungen hier zu sehen.
-Start one with New order.	Starte eine mit „Neuer Auftrag“.
 Start settings	Starteinstellungen
 Start with Windows	Mit Windows starten
 Startup apps	Autostart-Apps
@@ -530,6 +531,7 @@ Turn auto-hide off	Automatisch ausblenden aus
 Turn auto-hide on	Automatisch ausblenden ein
 Turn on location for desktop apps to see networks	Aktivieren Sie den Standort für Desktop-Apps, um Netzwerke zu sehen
 Turn on the color filter shortcut in Settings once	Aktivieren Sie einmalig die Tastenkombination für Farbfilter in den Einstellungen
+Type an order above.	Schreib oben einen Auftrag.
 Type your town to see it here	Geben Sie Ihren Ort ein, um ihn hier zu sehen
 Typing	Eingabe
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.	Wählen Sie unter „Kalender veröffentlichen“ einen Kalender und „Kann alle Details anzeigen“, dann „Veröffentlichen“.
@@ -611,6 +613,7 @@ min	Min.
 not on this PC yet	noch nicht auf diesem PC
 now	jetzt
 permission wasn't given	keine Erlaubnis erteilt
+project: what to do	Projekt: was zu tun ist
 there is no app to update	keine App zum Aktualisieren
 under 1 min	unter 1 Min.
 {} PDFs	{} PDFs

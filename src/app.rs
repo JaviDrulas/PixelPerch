@@ -39,6 +39,7 @@ use crate::preview::{Preview, Signal};
 use crate::presence::{HoverDwell, Presence, hover_zone, presence, rest_size};
 use crate::render::device::RenderDevice;
 use crate::render::island::IslandVisual;
+use crate::claude::panel::ClaudeAction;
 use crate::search::panel::SearchAction;
 use crate::taskbar::{self, clock};
 use crate::tools::{self, News, capture, picker::{self, Picked, Picker}};
@@ -516,6 +517,19 @@ impl App {
         }
         if self.show_tab(PanelId::Search) {
             self.panel_action(&Action::Search(SearchAction::Focus));
+        }
+    }
+
+    /// Clotch's key: the Claude tab with its field ready, or shut when it
+    /// is being typed in already.
+    fn toggle_order(&mut self) {
+        let Some(idx) = self.panels.iter().position(|p| p.id() == PanelId::Claude) else { return };
+        if self.size == SizeClass::Expanded && self.active == idx && self.panels[idx].holds_open() {
+            self.collapse();
+            return;
+        }
+        if self.show_tab(PanelId::Claude) {
+            self.panel_action(&Action::Claude(ClaudeAction::Focus));
         }
     }
 
@@ -1159,7 +1173,12 @@ impl App {
             Action::SelectTab(id) => {
                 self.select_tab(*id);
                 // Clicked to search: type at once.
-                *id == PanelId::Search && self.with_active(|p, ctx| p.on_action(&Action::Search(SearchAction::Focus), ctx))
+                match id {
+                    PanelId::Search => self.with_active(|p, ctx| p.on_action(&Action::Search(SearchAction::Focus), ctx)),
+                    // Clicked to give an order: the same.
+                    PanelId::Claude => self.with_active(|p, ctx| p.on_action(&Action::Claude(ClaudeAction::Focus), ctx)),
+                    _ => false,
+                }
             }
             Action::Update => {
                 self.install_update();
@@ -1245,8 +1264,9 @@ impl App {
             | AppEvent::ClipboardChanged
             | AppEvent::Notifications(_)
             | AppEvent::NotificationAccess(_)
-            | AppEvent::Controls(_)
-            | AppEvent::Claude(_) => self.route_to_panels(&e),
+            | AppEvent::Controls(_) => self.route_to_panels(&e),
+            AppEvent::Claude(crate::claude::News::Focus) if self.picker.is_none() => self.toggle_order(),
+            AppEvent::Claude(_) => self.route_to_panels(&e),
             AppEvent::Volume { .. }
             | AppEvent::MicMuted(_)
             | AppEvent::CapsLock(_)

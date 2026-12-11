@@ -33,6 +33,7 @@ Apps listed in the Task Manager tab	Приложения на вкладке «�
 Apps on each screen	Приложения на каждом экране
 Apps, Windows settings and your files, by name	Приложения, параметры Windows и ваши файлы по имени
 Area	Область
+Ask anything	Спросите что угодно
 Auto	Авто
 Auto-hide	Автоскрытие
 Background	Фон
@@ -82,6 +83,7 @@ Closed corners	Углы в закрытом виде
 Closed height	Высота в закрытом виде
 Closed width	Ширина в закрытом виде
 Closing…	Закрытие…
+Clotch didn't take the order	Clotch не принял задание
 Clotch isn't running	Clotch не запущен
 Cloudy	Облачно
 Color filters	Цветовые фильтры
@@ -276,7 +278,6 @@ New	Новое
 New note	Новая заметка
 New notifications drop down from the island	Новые уведомления выпадают из острова
 New notifications from your apps show up here	Здесь появляются новые уведомления от приложений
-New order	Новое задание
 New wallpaper every day	Новые обои каждый день
 Next to the original, which is unchanged	Рядом с оригиналом, который не изменяется
 Next: {}	Далее: {}
@@ -418,6 +419,7 @@ Search on the dock	Поиск в доке
 Search the web for “{}”	Искать «{}» в Интернете
 Second screen only	Только второй экран
 Secured	Защищено
+Sending…	Отправка…
 Set up	Настроить
 Setting up	Настройка
 Settings	Параметры
@@ -448,7 +450,6 @@ Space between an island dock and the screen edge	Расстояние между
 Speakers	Динамики
 Start	Пуск
 Start Clotch to see your Claude sessions here.	Запустите Clotch, чтобы видеть здесь сессии Claude.
-Start one with New order.	Начните с «Новое задание».
 Start settings	Параметры меню «Пуск»
 Start with Windows	Запускать вместе с Windows
 Startup apps	Автозагрузка
@@ -530,6 +531,7 @@ Turn auto-hide off	Выключить автоскрытие
 Turn auto-hide on	Включить автоскрытие
 Turn on location for desktop apps to see networks	Включите доступ к расположению для классических приложений, чтобы видеть сети
 Turn on the color filter shortcut in Settings once	Один раз включите сочетание клавиш для цветовых фильтров в Параметрах
+Type an order above.	Напишите задание выше.
 Type your town to see it here	Введите свой город, чтобы видеть погоду здесь
 Typing	Ввод
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.	В разделе «Опубликовать календарь» выберите календарь и «Может просматривать все сведения», затем нажмите «Опубликовать».
@@ -611,6 +613,7 @@ min	мин
 not on this PC yet	пока нет на этом компьютере
 now	сейчас
 permission wasn't given	разрешение не получено
+project: what to do	проект: что сделать
 there is no app to update	нет приложения для обновления
 under 1 min	менее 1 мин
 {} PDFs	PDF: {}

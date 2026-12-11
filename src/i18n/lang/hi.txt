@@ -33,6 +33,7 @@ Apps listed in the Task Manager tab	कार्य प्रबंधक टै
 Apps on each screen	हर स्क्रीन पर ऐप्स
 Apps, Windows settings and your files, by name	ऐप्स, Windows सेटिंग्स और आपकी फ़ाइलें, नाम से
 Area	क्षेत्र
+Ask anything	कुछ भी पूछें
 Auto	स्वतः
 Auto-hide	स्वतः छिपाएँ
 Background	पृष्ठभूमि
@@ -82,6 +83,7 @@ Closed corners	बंद होने पर कोने
 Closed height	बंद होने पर ऊँचाई
 Closed width	बंद होने पर चौड़ाई
 Closing…	बंद हो रहा है…
+Clotch didn't take the order	Clotch ने आदेश नहीं लिया
 Clotch isn't running	Clotch नहीं चल रहा
 Cloudy	बादल
 Color filters	रंग फ़िल्टर
@@ -276,7 +278,6 @@ New	नया
 New note	नया नोट
 New notifications drop down from the island	नई सूचनाएँ आइलैंड से नीचे आती हैं
 New notifications from your apps show up here	आपके ऐप्स की नई सूचनाएँ यहाँ दिखती हैं
-New order	नया आदेश
 New wallpaper every day	हर दिन नया वॉलपेपर
 Next to the original, which is unchanged	मूल फ़ाइल के बगल में, जो अपरिवर्तित रहती है
 Next: {}	अगला: {}
@@ -418,6 +419,7 @@ Search on the dock	डॉक पर खोज
 Search the web for “{}”	वेब पर “{}” खोजें
 Second screen only	केवल दूसरी स्क्रीन
 Secured	सुरक्षित
+Sending…	भेजा जा रहा है…
 Set up	सेट अप करें
 Setting up	सेट अप हो रहा है
 Settings	सेटिंग्स
@@ -448,7 +450,6 @@ Space between an island dock and the screen edge	आइलैंड डॉक �
 Speakers	स्पीकर
 Start	प्रारंभ
 Start Clotch to see your Claude sessions here.	अपने Claude सत्र यहाँ देखने के लिए Clotch शुरू करें।
-Start one with New order.	"नया आदेश" से एक शुरू करें।
 Start settings	प्रारंभ सेटिंग्स
 Start with Windows	Windows के साथ प्रारंभ करें
 Startup apps	स्टार्टअप ऐप्स
@@ -530,6 +531,7 @@ Turn auto-hide off	स्वतः छिपाना बंद करें
 Turn auto-hide on	स्वतः छिपाना चालू करें
 Turn on location for desktop apps to see networks	नेटवर्क देखने के लिए डेस्कटॉप ऐप्स के लिए स्थान चालू करें
 Turn on the color filter shortcut in Settings once	सेटिंग्स में एक बार रंग फ़िल्टर शॉर्टकट चालू करें
+Type an order above.	ऊपर एक आदेश लिखें।
 Type your town to see it here	यहाँ देखने के लिए अपना शहर लिखें
 Typing	टाइपिंग
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.	“Publish a calendar” के नीचे, एक कैलेंडर और “Can view all details” चुनें, फिर Publish दबाएँ।
@@ -611,6 +613,7 @@ min	मिनट
 not on this PC yet	अभी इस PC पर नहीं
 now	अभी
 permission wasn't given	अनुमति नहीं दी गई
+project: what to do	प्रोजेक्ट: क्या करना है
 there is no app to update	अपडेट करने के लिए कोई ऐप नहीं
 under 1 min	1 मिनट से कम
 {} PDFs	{} PDF

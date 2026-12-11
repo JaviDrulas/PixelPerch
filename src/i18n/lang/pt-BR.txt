@@ -33,6 +33,7 @@ Apps listed in the Task Manager tab	Aplicativos listados na guia Gerenciador de 
 Apps on each screen	Aplicativos em cada tela
 Apps, Windows settings and your files, by name	Aplicativos, configurações do Windows e seus arquivos, por nome
 Area	Área
+Ask anything	Pergunte qualquer coisa
 Auto	Automático
 Auto-hide	Ocultar automaticamente
 Background	Tela de fundo
@@ -82,6 +83,7 @@ Closed corners	Cantos (fechada)
 Closed height	Altura (fechada)
 Closed width	Largura (fechada)
 Closing…	Fechando…
+Clotch didn't take the order	O Clotch não recebeu a ordem
 Clotch isn't running	O Clotch não está aberto
 Cloudy	Nublado
 Color filters	Filtros de cor
@@ -276,7 +278,6 @@ New	Novidade
 New note	Nova nota
 New notifications drop down from the island	Novas notificações descem da ilha
 New notifications from your apps show up here	Novas notificações dos seus aplicativos aparecem aqui
-New order	Nova ordem
 New wallpaper every day	Papel de parede novo todo dia
 Next to the original, which is unchanged	Ao lado do original, que não é alterado
 Next: {}	Próximo: {}
@@ -418,6 +419,7 @@ Search on the dock	Pesquisa no dock
 Search the web for “{}”	Pesquisar “{}” na web
 Second screen only	Somente segunda tela
 Secured	Protegida
+Sending…	Enviando…
 Set up	Configurar
 Setting up	Configurando
 Settings	Configurações
@@ -448,7 +450,6 @@ Space between an island dock and the screen edge	Espaço entre um dock em ilha e
 Speakers	Alto-falantes
 Start	Iniciar
 Start Clotch to see your Claude sessions here.	Abra o Clotch para ver aqui suas sessões do Claude.
-Start one with New order.	Comece uma com Nova ordem.
 Start settings	Configurações de Iniciar
 Start with Windows	Iniciar com o Windows
 Startup apps	Aplicativos de inicialização
@@ -530,6 +531,7 @@ Turn auto-hide off	Desativar ocultar automaticamente
 Turn auto-hide on	Ativar ocultar automaticamente
 Turn on location for desktop apps to see networks	Ative a localização para aplicativos da área de trabalho para ver redes
 Turn on the color filter shortcut in Settings once	Ative o atalho do filtro de cor nas Configurações uma vez
+Type an order above.	Escreva uma ordem acima.
 Type your town to see it here	Digite sua cidade para vê-la aqui
 Typing	Digitação
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.	Em “Publicar um calendário”, escolha um calendário e “Pode exibir todos os detalhes”, depois Publicar.
@@ -611,6 +613,7 @@ min	min
 not on this PC yet	ainda não está neste PC
 now	agora
 permission wasn't given	a permissão não foi concedida
+project: what to do	projeto: o que fazer
 there is no app to update	não há aplicativo para atualizar
 under 1 min	menos de 1 min
 {} PDFs	{} PDFs

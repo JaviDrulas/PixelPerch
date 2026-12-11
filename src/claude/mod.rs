@@ -29,22 +29,87 @@ pub struct Session {
     pub last: String,
 }
 
+/// The model an order asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Model {
+    Opus,
+    Sonnet,
+    Fable,
+}
+
+impl Model {
+    pub const ALL: [Model; 3] = [Model::Opus, Model::Sonnet, Model::Fable];
+
+    /// Its name, as shown.
+    pub fn name(self) -> &'static str {
+        match self {
+            Model::Opus => "Opus",
+            Model::Sonnet => "Sonnet",
+            Model::Fable => "Fable",
+        }
+    }
+}
+
+/// What Clotch said to an order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reply {
+    pub ok: bool,
+    /// For the user, in Clotch's words.
+    pub message: String,
+    /// Clotch opened its own window to go on there.
+    pub window: bool,
+}
+
 #[derive(Debug)]
 pub enum News {
     Sessions(Vec<Session>),
+    /// The projects an order can be for.
+    Projects(Vec<String>),
+    /// Clotch's key was pressed: the order field wants the keyboard.
+    Focus,
+    /// The answer to an order; None when Clotch didn't take it.
+    Order(Option<Reply>),
     /// Clotch isn't there (any more).
     Gone,
+}
+
+/// Clotch's whole answer about its state.
+#[derive(Debug, PartialEq)]
+pub struct Answer {
+    pub version: u64,
+    pub sessions: Vec<Session>,
+    pub projects: Vec<String>,
+    /// Goes up each time Clotch's key asks for the order field.
+    pub focus: u64,
 }
 
 /// The colour of a session whose own is missing or wrong.
 const GREY: Rgba = Rgba(0x9A, 0x9A, 0xA0, 0xFF);
 
 /// Clotch's answer: its version and the sessions, in its order. Sessions
-/// without an id or a known state are left out.
-pub fn parse(v: &serde_json::Value) -> Option<(u64, Vec<Session>)> {
+/// without an id or a known state are left out. An older Clotch says nothing
+/// of projects or its key.
+pub fn parse(v: &serde_json::Value) -> Option<Answer> {
     let version = v.get("version")?.as_u64()?;
     let sessions = v.get("sessions")?.as_array()?.iter().filter_map(session).collect();
-    Some((version, sessions))
+    let projects = v.get("projects").and_then(|p| p.as_array()).map(|p| p.iter().filter_map(|n| n.as_str()).map(String::from).collect()).unwrap_or_default();
+    let focus = v.get("focus").and_then(|f| f.as_u64()).unwrap_or(0);
+    Some(Answer { version, sessions, projects, focus })
+}
+
+/// What an order is sent as.
+pub fn order_body(text: &str, model: Model, quick: bool) -> serde_json::Value {
+    let mut body = serde_json::json!({ "text": text, "model": model.name().to_lowercase() });
+    if quick {
+        body["quick"] = true.into();
+    }
+    body
+}
+
+/// Clotch's answer to an order.
+pub fn reply(v: &serde_json::Value) -> Option<Reply> {
+    let flag = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
+    Some(Reply { ok: v.get("ok")?.as_bool()?, message: v.get("message").and_then(|m| m.as_str()).unwrap_or_default().into(), window: flag("window") })
 }
 
 fn session(v: &serde_json::Value) -> Option<Session> {
@@ -273,14 +338,37 @@ pub(crate) mod tests {
                 { "project": "No id", "state": "idle" },
             ]
         });
-        let (version, got) = parse(&v).unwrap();
+        let Answer { version, sessions: got, projects, focus } = parse(&v).unwrap();
         assert_eq!(version, 7);
+        assert!(projects.is_empty() && focus == 0, "an older Clotch says neither");
         assert_eq!(got.len(), 2, "an unknown state and a missing id are left out");
         assert_eq!(got[0], one("Garden", "#33cc88", State::Working, false, "Reading files").with_id("a1"));
         assert_eq!(got[1].color, GREY);
         assert!(got[1].unseen);
         assert_eq!(parse(&serde_json::json!({ "sessions": [] })), None, "no version, no answer");
         assert_eq!(parse(&serde_json::json!({ "version": 1 })), None);
+    }
+
+    #[test]
+    fn the_projects_and_the_key_count_are_read() {
+        let v = serde_json::json!({ "version": 2, "sessions": [], "projects": ["Garden", "Shop", 3], "focus": 4 });
+        let a = parse(&v).unwrap();
+        assert_eq!(a.projects, ["Garden", "Shop"]);
+        assert_eq!(a.focus, 4);
+    }
+
+    #[test]
+    fn an_order_says_its_model_and_only_a_quick_one_says_so() {
+        assert_eq!(order_body("garden: water it", Model::Sonnet, false), serde_json::json!({ "text": "garden: water it", "model": "sonnet" }));
+        assert_eq!(order_body("why?", Model::Opus, true), serde_json::json!({ "text": "why?", "model": "opus", "quick": true }));
+    }
+
+    #[test]
+    fn clotchs_answer_to_an_order_is_read() {
+        let v = serde_json::json!({ "ok": true, "message": "Lanzada", "window": false });
+        assert_eq!(reply(&v), Some(Reply { ok: true, message: "Lanzada".into(), window: false }));
+        assert_eq!(reply(&serde_json::json!({ "ok": false, "window": true })), Some(Reply { ok: false, message: String::new(), window: true }));
+        assert_eq!(reply(&serde_json::json!({ "error": "no" })), None);
     }
 
     impl Session {

@@ -33,8 +33,11 @@ this PC) watches. Everything else below is the original's and still holds.
   wallpaper theme's exist only here), so Clotch's windows wear them.
   Hovering the dots of the closed pill opens the Claude tab
   (`over_dots`, `App::pointing_at_dots`); the rest opens the last tab. `mod.rs` has the types, the parsing and the dots; `panel.rs` is the
-  "Claude" tab (a row opens `clotch://sesion/<id>`, "New order" opens
-  `clotch://caja`) and the "Waiting for you" popup (`[claude] popup`). Its tab
+  "Claude" tab (a row opens `clotch://sesion/<id>`; the field on top sends
+  what is typed to Clotch, `POST /order` with the header `x-clotch: 1`, and
+  shows its answer; the projects it offers and `focus`, the count of Clotch's
+  key that makes `App::toggle_order` open the tab with the field ready, come
+  in `/state`) and the "Waiting for you" popup (`[claude] popup`). Its tab
   wears Claude's logo instead of a glyph (`PanelId::brand`, drawn by
   `draw_tabs`): in its own colour while open, grey like the others while not.
 - **Dots on the closed island**: a tab gives them with `Panel::dots()`. One per

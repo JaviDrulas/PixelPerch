@@ -3,9 +3,9 @@
 //! Windows' web cache; what is kept, the callers keep in the data folder.
 
 use windows::Foundation::Uri;
-use windows::Storage::Streams::{DataReader, InputStreamOptions};
+use windows::Storage::Streams::{DataReader, InputStreamOptions, UnicodeEncoding};
 use windows::Web::Http::Filters::{HttpBaseProtocolFilter, HttpCacheReadBehavior, HttpCacheWriteBehavior, HttpCookieUsageBehavior};
-use windows::Web::Http::{HttpClient, HttpCompletionOption, HttpResponseMessage};
+use windows::Web::Http::{HttpClient, HttpCompletionOption, HttpMethod, HttpRequestMessage, HttpResponseMessage, HttpStringContent};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::core::{HSTRING, Result};
 
@@ -41,6 +41,21 @@ impl Net {
 
     pub fn json(&self, url: &str) -> Result<Option<serde_json::Value>> {
         let Some(resp) = self.get(url)? else { return Ok(None) };
+        let body = resp.Content()?.ReadAsStringAsync()?.join()?;
+        Ok(serde_json::from_str(&body.to_string_lossy()).ok())
+    }
+
+    /// Sends `body` as JSON with one header of the caller's, and gives the
+    /// JSON answer. Only for a program on this PC that asks for that header.
+    pub fn post_json(&self, url: &str, header: (&str, &str), body: &serde_json::Value) -> Result<Option<serde_json::Value>> {
+        let req = HttpRequestMessage::Create(&HttpMethod::Post()?, &Uri::CreateUri(&HSTRING::from(url))?)?;
+        req.Headers()?.TryAppendWithoutValidation(&HSTRING::from(header.0), &HSTRING::from(header.1))?;
+        let text = HttpStringContent::CreateFromStringWithEncodingAndMediaType(&HSTRING::from(body.to_string()), UnicodeEncoding::Utf8, &HSTRING::from("application/json"))?;
+        req.SetContent(&text)?;
+        let resp = self.0.SendRequestAsync(&req)?.join()?;
+        if !resp.IsSuccessStatusCode()? {
+            return Ok(None);
+        }
         let body = resp.Content()?.ReadAsStringAsync()?.join()?;
         Ok(serde_json::from_str(&body.to_string_lossy()).ok())
     }

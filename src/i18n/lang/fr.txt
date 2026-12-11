@@ -33,6 +33,7 @@ Apps listed in the Task Manager tab	Applications de l'onglet Gestionnaire des t�
 Apps on each screen	Applications sur chaque écran
 Apps, Windows settings and your files, by name	Applications, paramètres Windows et vos fichiers, par nom
 Area	Zone
+Ask anything	Demandez ce que vous voulez
 Auto	Auto
 Auto-hide	Masquage auto
 Background	Arrière-plan
@@ -82,6 +83,7 @@ Closed corners	Coins (fermé)
 Closed height	Hauteur (fermé)
 Closed width	Largeur (fermé)
 Closing…	Fermeture…
+Clotch didn't take the order	Clotch n'a pas pris la demande
 Clotch isn't running	Clotch n'est pas lancé
 Cloudy	Nuageux
 Color filters	Filtres de couleur
@@ -276,7 +278,6 @@ New	Nouveau
 New note	Nouvelle note
 New notifications drop down from the island	Les nouvelles notifications descendent de l'îlot
 New notifications from your apps show up here	Les nouvelles notifications de vos applications s'affichent ici
-New order	Nouvelle demande
 New wallpaper every day	Nouveau fond d'écran chaque jour
 Next to the original, which is unchanged	À côté de l'original, qui reste intact
 Next: {}	Prochain : {}
@@ -418,6 +419,7 @@ Search on the dock	Recherche sur le dock
 Search the web for “{}”	Rechercher « {} » sur le web
 Second screen only	Deuxième écran uniquement
 Secured	Sécurisé
+Sending…	Envoi…
 Set up	Configurer
 Setting up	Configuration
 Settings	Paramètres
@@ -448,7 +450,6 @@ Space between an island dock and the screen edge	Espace entre un dock îlot et l
 Speakers	Haut-parleurs
 Start	Démarrer
 Start Clotch to see your Claude sessions here.	Lancez Clotch pour voir ici vos sessions Claude.
-Start one with New order.	Lancez-en une avec Nouvelle demande.
 Start settings	Paramètres de Démarrer
 Start with Windows	Lancer avec Windows
 Startup apps	Applications de démarrage
@@ -530,6 +531,7 @@ Turn auto-hide off	Désactiver le masquage auto
 Turn auto-hide on	Activer le masquage auto
 Turn on location for desktop apps to see networks	Activez la localisation pour les applications de bureau afin de voir les réseaux
 Turn on the color filter shortcut in Settings once	Activez une fois le raccourci des filtres de couleur dans Paramètres
+Type an order above.	Écrivez une demande ci-dessus.
 Type your town to see it here	Saisissez votre ville pour l'afficher ici
 Typing	Saisie
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.	Sous « Publier un calendrier », choisissez un calendrier et « Peut afficher tous les détails », puis Publier.
@@ -611,6 +613,7 @@ min	min
 not on this PC yet	pas encore sur ce PC
 now	à l'instant
 permission wasn't given	autorisation refusée
+project: what to do	projet : quoi faire
 there is no app to update	aucune application à mettre à jour
 under 1 min	moins d'1 min
 {} PDFs	{} PDF

@@ -26,6 +26,7 @@ Apps listed in the Task Manager tab
 Apps on each screen
 Apps, Windows settings and your files, by name
 Area
+Ask anything
 Auto
 Auto-hide
 Background
@@ -76,6 +77,7 @@ Closed corners
 Closed height
 Closed width
 Closing…
+Clotch didn't take the order
 Clotch isn't running
 Cloudy
 Color filters
@@ -272,7 +274,6 @@ New
 New note
 New notifications drop down from the island
 New notifications from your apps show up here
-New order
 New wallpaper every day
 Next to the original, which is unchanged
 Next: {}
@@ -416,6 +417,7 @@ Search on the dock
 Search the web for “{}”
 Second screen only
 Secured
+Sending…
 Set up
 Setting up
 Settings
@@ -446,7 +448,6 @@ Space between an island dock and the screen edge
 Speakers
 Start
 Start Clotch to see your Claude sessions here.
-Start one with New order.
 Start settings
 Start with Windows
 Startup apps
@@ -530,6 +531,7 @@ Turn auto-hide off
 Turn auto-hide on
 Turn on location for desktop apps to see networks
 Turn on the color filter shortcut in Settings once
+Type an order above.
 Type your town to see it here
 Typing
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.
@@ -615,6 +617,7 @@ min
 not on this PC yet
 now
 permission wasn't given
+project: what to do
 there is no app to update
 under 1 min
 {} PDFs

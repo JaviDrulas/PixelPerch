@@ -33,6 +33,7 @@ Apps listed in the Task Manager tab	Aplicaciones de la pestaña Administrador de
 Apps on each screen	Aplicaciones en cada pantalla
 Apps, Windows settings and your files, by name	Aplicaciones, configuración de Windows y tus archivos, por nombre
 Area	Área
+Ask anything	Pregunta lo que sea
 Auto	Automático
 Auto-hide	Ocultar automáticamente
 Background	Fondo
@@ -82,6 +83,7 @@ Closed corners	Esquinas (cerrada)
 Closed height	Alto (cerrada)
 Closed width	Ancho (cerrada)
 Closing…	Cerrando…
+Clotch didn't take the order	Clotch no ha cogido la orden
 Clotch isn't running	Clotch no está abierto
 Cloudy	Nublado
 Color filters	Filtros de color
@@ -276,7 +278,6 @@ New	Novedad
 New note	Nueva nota
 New notifications drop down from the island	Las notificaciones nuevas bajan desde la isla
 New notifications from your apps show up here	Las notificaciones nuevas de tus aplicaciones aparecen aquí
-New order	Nueva orden
 New wallpaper every day	Fondo de pantalla nuevo cada día
 Next to the original, which is unchanged	Junto al original, que no cambia
 Next: {}	Próximo: {}
@@ -418,6 +419,7 @@ Search on the dock	Búsqueda en el dock
 Search the web for “{}”	Buscar “{}” en la web
 Second screen only	Solo segunda pantalla
 Secured	Segura
+Sending…	Enviando…
 Set up	Configurar
 Setting up	Configurando
 Settings	Configuración
@@ -448,7 +450,6 @@ Space between an island dock and the screen edge	Espacio entre un dock en isla y
 Speakers	Altavoces
 Start	Inicio
 Start Clotch to see your Claude sessions here.	Abre Clotch para ver aquí tus sesiones de Claude.
-Start one with New order.	Empieza una con Nueva orden.
 Start settings	Configuración de Inicio
 Start with Windows	Iniciar con Windows
 Startup apps	Aplicaciones de arranque
@@ -530,6 +531,7 @@ Turn auto-hide off	Desactivar ocultación automática
 Turn auto-hide on	Activar ocultación automática
 Turn on location for desktop apps to see networks	Activa la ubicación para aplicaciones de escritorio para ver redes
 Turn on the color filter shortcut in Settings once	Activa una vez el método abreviado del filtro de color en Configuración
+Type an order above.	Escribe una orden arriba.
 Type your town to see it here	Escribe tu ciudad para verla aquí
 Typing	Escritura
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.	En “Publicar un calendario”, elige un calendario y “Puede ver todos los detalles” y luego Publicar.
@@ -611,6 +613,7 @@ min	min
 not on this PC yet	aún no está en este PC
 now	ahora
 permission wasn't given	no se concedió el permiso
+project: what to do	proyecto: qué hay que hacer
 there is no app to update	no hay ninguna aplicación que actualizar
 under 1 min	menos de 1 min
 {} PDFs	{} PDF

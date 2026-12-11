@@ -2,7 +2,8 @@
 //! which it takes when clicked and hands back when done.
 
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow};
 
 use crate::layout::RectF;
 use crate::ui::painter::{Painter, TextStyle};
@@ -37,6 +38,15 @@ impl Keyboard {
         }
         unsafe {
             let _ = SetForegroundWindow(hwnd);
+            // Asked for by a key pressed in another program (Clotch's), Windows
+            // may say no: joined to the input of the window in front, it is ours to take.
+            if GetForegroundWindow() != hwnd && !prev.is_invalid() {
+                let (front, me) = (GetWindowThreadProcessId(prev, None), GetCurrentThreadId());
+                if front != 0 && front != me && AttachThreadInput(me, front, true).as_bool() {
+                    let _ = SetForegroundWindow(hwnd);
+                    let _ = AttachThreadInput(me, front, false);
+                }
+            }
         }
     }
 

@@ -33,6 +33,7 @@ Apps listed in the Task Manager tab	タスク マネージャー タブに表示
 Apps on each screen	各画面のアプリ
 Apps, Windows settings and your files, by name	アプリ、Windows の設定、ファイルを名前で検索
 Area	範囲
+Ask anything	何でも聞いてください
 Auto	自動
 Auto-hide	自動的に隠す
 Background	背景
@@ -82,6 +83,7 @@ Closed corners	閉じたときの角
 Closed height	閉じたときの高さ
 Closed width	閉じたときの幅
 Closing…	閉じています…
+Clotch didn't take the order	Clotch が依頼を受け取りませんでした
 Clotch isn't running	Clotch が起動していません
 Cloudy	くもり
 Color filters	カラー フィルター
@@ -276,7 +278,6 @@ New	新着
 New note	新しいメモ
 New notifications drop down from the island	新しい通知がアイランドから表示されます
 New notifications from your apps show up here	アプリからの新しい通知がここに表示されます
-New order	新しい依頼
 New wallpaper every day	毎日新しい壁紙
 Next to the original, which is unchanged	元のファイルの隣に保存（元のファイルはそのまま）
 Next: {}	次：{}
@@ -418,6 +419,7 @@ Search on the dock	ドックの検索
 Search the web for “{}”	「{}」を Web で検索
 Second screen only	セカンド スクリーンのみ
 Secured	セキュリティ保護あり
+Sending…	送信中…
 Set up	設定する
 Setting up	設定中
 Settings	設定
@@ -448,7 +450,6 @@ Space between an island dock and the screen edge	アイランド型ドックと�
 Speakers	スピーカー
 Start	スタート
 Start Clotch to see your Claude sessions here.	Clotch を起動すると、Claude のセッションがここに表示されます。
-Start one with New order.	「新しい依頼」から始められます。
 Start settings	スタートの設定
 Start with Windows	Windows と一緒に起動
 Startup apps	スタートアップ アプリ
@@ -530,6 +531,7 @@ Turn auto-hide off	自動的に隠すをオフ
 Turn auto-hide on	自動的に隠すをオン
 Turn on location for desktop apps to see networks	ネットワークを表示するには、デスクトップ アプリの位置情報をオンにしてください
 Turn on the color filter shortcut in Settings once	設定でカラー フィルターのショートカットを一度オンにしてください
+Type an order above.	上に依頼を入力してください。
 Type your town to see it here	市区町村を入力するとここに表示されます
 Typing	入力
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.	「予定表を公開する」で予定表と「すべての詳細を閲覧可能」を選び、[公開] を押します。
@@ -611,6 +613,7 @@ min	分
 not on this PC yet	この PC にはまだありません
 now	今
 permission wasn't given	許可されませんでした
+project: what to do	プロジェクト: やること
 there is no app to update	更新するアプリがありません
 under 1 min	1 分未満
 {} PDFs	{} 個の PDF

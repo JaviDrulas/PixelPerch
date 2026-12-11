@@ -33,6 +33,7 @@ Apps listed in the Task Manager tab	작업 관리자 탭에 표시되는 앱
 Apps on each screen	화면별 앱
 Apps, Windows settings and your files, by name	앱, Windows 설정, 파일을 이름으로 검색
 Area	영역
+Ask anything	무엇이든 물어보세요
 Auto	자동
 Auto-hide	자동 숨기기
 Background	배경
@@ -82,6 +83,7 @@ Closed corners	닫힘 상태 모서리
 Closed height	닫힘 상태 높이
 Closed width	닫힘 상태 너비
 Closing…	닫는 중…
+Clotch didn't take the order	Clotch가 지시를 받지 못했습니다
 Clotch isn't running	Clotch가 실행 중이 아닙니다
 Cloudy	흐림
 Color filters	색 필터
@@ -276,7 +278,6 @@ New	새 소식
 New note	새 메모
 New notifications drop down from the island	새 알림이 아일랜드에서 내려옵니다
 New notifications from your apps show up here	앱의 새 알림이 여기에 표시됩니다
-New order	새 지시
 New wallpaper every day	매일 새 배경 화면
 Next to the original, which is unchanged	원본 옆에 저장(원본은 그대로)
 Next: {}	다음: {}
@@ -418,6 +419,7 @@ Search on the dock	독에 검색 표시
 Search the web for “{}”	웹에서 “{}” 검색
 Second screen only	두 번째 화면만
 Secured	보안
+Sending…	보내는 중…
 Set up	설정
 Setting up	설정 중
 Settings	설정
@@ -448,7 +450,6 @@ Space between an island dock and the screen edge	아일랜드형 독과 화면 �
 Speakers	스피커
 Start	시작
 Start Clotch to see your Claude sessions here.	Clotch를 실행하면 Claude 세션이 여기에 표시됩니다.
-Start one with New order.	'새 지시'로 시작하세요.
 Start settings	시작 설정
 Start with Windows	Windows와 함께 시작
 Startup apps	시작 앱
@@ -530,6 +531,7 @@ Turn auto-hide off	자동 숨기기 끄기
 Turn auto-hide on	자동 숨기기 켜기
 Turn on location for desktop apps to see networks	네트워크를 보려면 데스크톱 앱의 위치 액세스를 켜세요
 Turn on the color filter shortcut in Settings once	설정에서 색 필터 바로 가기 키를 한 번 켜세요
+Type an order above.	위에 지시를 입력하세요.
 Type your town to see it here	지역을 입력하면 여기에 표시됩니다
 Typing	입력
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.	“일정 게시”에서 캘린더와 “모든 세부 정보를 볼 수 있음”을 선택한 다음 게시를 누르세요.
@@ -611,6 +613,7 @@ min	분
 not on this PC yet	아직 이 PC에 없음
 now	방금
 permission wasn't given	권한이 부여되지 않음
+project: what to do	프로젝트: 할 일
 there is no app to update	업데이트할 앱이 없음
 under 1 min	1분 미만
 {} PDFs	PDF {}개

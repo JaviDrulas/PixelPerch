@@ -57,16 +57,24 @@ fn nap(stop: &AtomicBool, time: Duration) {
     }
 }
 
+/// Whether Clotch's key was pressed between two answers. The first answer
+/// only says where the count is.
+fn key_pressed(before: Option<u64>, now: u64) -> bool {
+    before.is_some_and(|b| b != now)
+}
+
 fn run(tx: &EventSender, stop: &AtomicBool, port: &AtomicU16) {
     let Ok(net) = Net::new() else { return };
     let mut version = None;
+    let mut focus = None;
+    let mut projects = Vec::new();
     let mut asked = 0;
     // Said once, not at every try.
     let mut gone = false;
     while !stop.load(Ordering::Relaxed) {
         let p = port.load(Ordering::Relaxed);
         if p != asked {
-            (asked, version) = (p, None);
+            (asked, version, focus) = (p, None, None);
         }
         let began = Instant::now();
         let answer = net.json(&url(p, version, super::spot(), super::look()));
@@ -74,14 +82,22 @@ fn run(tx: &EventSender, stop: &AtomicBool, port: &AtomicU16) {
             return;
         }
         match answer.ok().flatten().as_ref().and_then(parse) {
-            Some((v, sessions)) if version != Some(v) => {
-                (version, gone) = (Some(v), false);
-                tx.send(AppEvent::Claude(News::Sessions(sessions)));
+            Some(a) if version != Some(a.version) => {
+                (version, gone) = (Some(a.version), false);
+                if projects != a.projects {
+                    projects = a.projects;
+                    tx.send(AppEvent::Claude(News::Projects(projects.clone())));
+                }
+                tx.send(AppEvent::Claude(News::Sessions(a.sessions)));
+                if key_pressed(focus.replace(a.focus), a.focus) {
+                    tx.send(AppEvent::Claude(News::Focus));
+                }
             }
             Some(_) if began.elapsed() < TOO_QUICK => nap(stop, TOO_QUICK),
             Some(_) => {}
             None => {
-                version = None;
+                // Another Clotch counts its key from the start again.
+                (version, focus) = (None, None);
                 if !gone {
                     gone = true;
                     tx.send(AppEvent::Claude(News::Gone));
@@ -116,6 +132,13 @@ mod tests {
         assert_eq!(url(8770, Some(3), None, Some(look)), "http://127.0.0.1:8770/state?since=3&tema=1C1C1E80,FFFFFFFF,FFFFFFFF,FFFFFFFF,0");
     }
 
+    #[test]
+    fn the_key_counts_only_once_its_count_is_known() {
+        assert!(!key_pressed(None, 3), "pressed before the island listened");
+        assert!(!key_pressed(Some(3), 3));
+        assert!(key_pressed(Some(3), 4));
+    }
+
     /// Needs a Clotch on `NP_CLAUDE_PORT` (8770). Says how many sessions and
     /// how long the held question took, never what the sessions say.
     #[test]
@@ -124,11 +147,11 @@ mod tests {
         let port = std::env::var("NP_CLAUDE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8770);
         let net = Net::new().unwrap();
         let first = net.json(&url(port, None, None, None)).unwrap().unwrap();
-        let (version, sessions) = parse(&first).unwrap();
+        let super::super::Answer { version, sessions, .. } = parse(&first).unwrap();
         let began = Instant::now();
         // An error here would be the HTTP client giving up before Clotch answers.
         let held = net.json(&url(port, Some(version), None, None)).unwrap().unwrap();
-        let (after, _) = parse(&held).unwrap();
+        let after = parse(&held).unwrap().version;
         println!("{} sessions, version {version} -> {after} after {:.1} s", sessions.len(), began.elapsed().as_secs_f32());
     }
 }

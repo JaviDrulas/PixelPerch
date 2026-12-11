@@ -33,6 +33,7 @@ Apps listed in the Task Manager tab	任务管理器标签页中显示的应用�
 Apps on each screen	每个屏幕上的应用
 Apps, Windows settings and your files, by name	按名称查找应用、Windows 设置和文件
 Area	区域
+Ask anything	随便问
 Auto	自动
 Auto-hide	自动隐藏
 Background	背景
@@ -82,6 +83,7 @@ Closed corners	收起时圆角
 Closed height	收起时高度
 Closed width	收起时宽度
 Closing…	正在关闭…
+Clotch didn't take the order	Clotch 没有接收指令
 Clotch isn't running	Clotch 未运行
 Cloudy	阴
 Color filters	颜色滤镜
@@ -276,7 +278,6 @@ New	有新内容
 New note	新建笔记
 New notifications drop down from the island	新通知会从灵动岛下拉显示
 New notifications from your apps show up here	应用的新通知会显示在这里
-New order	新指令
 New wallpaper every day	每天换新壁纸
 Next to the original, which is unchanged	保存在原文件旁边，原文件不变
 Next: {}	下一个：{}
@@ -418,6 +419,7 @@ Search on the dock	程序坞上的搜索
 Search the web for “{}”	在网上搜索“{}”
 Second screen only	仅第二屏幕
 Secured	安全
+Sending…	正在发送…
 Set up	设置
 Setting up	正在设置
 Settings	设置
@@ -448,7 +450,6 @@ Space between an island dock and the screen edge	灵动岛样式程序坞与屏�
 Speakers	扬声器
 Start	开始
 Start Clotch to see your Claude sessions here.	启动 Clotch 即可在此查看 Claude 会话。
-Start one with New order.	用“新指令”开始一个。
 Start settings	“开始”设置
 Start with Windows	随 Windows 启动
 Startup apps	启动应用
@@ -530,6 +531,7 @@ Turn auto-hide off	关闭自动隐藏
 Turn auto-hide on	开启自动隐藏
 Turn on location for desktop apps to see networks	开启桌面应用的位置访问权限以查看网络
 Turn on the color filter shortcut in Settings once	请先在设置中开启一次颜色滤镜快捷键
+Type an order above.	在上方输入指令。
 Type your town to see it here	输入你所在的城镇即可在此显示
 Typing	输入
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.	在“发布日历”下，选择一个日历和“可以查看所有详细信息”，然后点击“发布”。
@@ -611,6 +613,7 @@ min	分钟
 not on this PC yet	尚未下载到此电脑
 now	刚刚
 permission wasn't given	未获得许可
+project: what to do	项目: 要做什么
 there is no app to update	没有要更新的应用
 under 1 min	不到 1 分钟
 {} PDFs	{} 个 PDF
