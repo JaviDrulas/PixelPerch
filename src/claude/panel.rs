@@ -24,6 +24,11 @@ const GAP: f32 = 8.0;
 /// Project names offered while one is typed.
 const MAX_SUGGESTED: usize = 4;
 const ROW_H: f32 = 44.0;
+/// The scroll bar beside the rows when they don't all fit: its width, the
+/// room it keeps from them, and its shortest thumb.
+const SCROLL_W: f32 = 3.0;
+const SCROLL_GAP: f32 = 6.0;
+const THUMB_MIN: f32 = 16.0;
 const MARK: f32 = 10.0;
 
 const GLYPH_CHAT: char = '\u{E8BD}';
@@ -241,7 +246,15 @@ impl ClaudePanel {
 
     fn draw_rows(&mut self, p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
-        self.scroll = self.scroll.min(self.sessions.len() as f32 * ROW_H - r.h).max(0.0);
+        let content = self.sessions.len() as f32 * ROW_H;
+        self.scroll = self.scroll.min(content - r.h).max(0.0);
+        // With rows out of sight, a thin bar on the right says so (and where we are).
+        let thumb = scroll_thumb(r, content, self.scroll);
+        let r = if thumb.is_some() { RectF { w: r.w - SCROLL_W - SCROLL_GAP, ..r } } else { r };
+        if let Some((track, thumb)) = thumb {
+            p.round_rect(track, SCROLL_W / 2.0, faint(theme.text, 0x14));
+            p.round_rect(thumb, SCROLL_W / 2.0, faint(theme.text, 0x66));
+        }
         p.push_clip(r);
         for (i, s) in self.sessions.iter().enumerate() {
             let row = RectF { y: r.y + i as f32 * ROW_H - self.scroll, h: ROW_H - 4.0, ..r };
@@ -272,6 +285,19 @@ impl ClaudePanel {
         }
         p.pop_clip();
     }
+}
+
+/// The scroll bar's track and thumb at the right of `r`, when `content`
+/// (the rows' height) doesn't fit in it; `scroll` is how far down it is.
+fn scroll_thumb(r: RectF, content: f32, scroll: f32) -> Option<(RectF, RectF)> {
+    if content <= r.h + 0.5 || r.h <= 0.0 {
+        return None;
+    }
+    // The last row has 4 px of air under it: the track ends with the row.
+    let track = RectF { x: r.x + r.w - SCROLL_W, y: r.y, w: SCROLL_W, h: r.h - 4.0 };
+    let h = (track.h * r.h / content).max(THUMB_MIN).min(track.h);
+    let y = track.y + (track.h - h) * (scroll / (content - r.h)).clamp(0.0, 1.0);
+    Some((track, RectF { y, h, ..track }))
 }
 
 impl Panel for ClaudePanel {
@@ -409,6 +435,22 @@ mod tests {
     use crate::claude::DotKind;
     use crate::claude::tests::one;
     use crate::ui::painter::shot;
+
+    #[test]
+    fn a_scroll_bar_shows_only_when_rows_are_hidden() {
+        let r = RectF { x: 0.0, y: 100.0, w: 400.0, h: 132.0 };
+        // Three rows fit: no bar.
+        assert_eq!(scroll_thumb(r, 3.0 * ROW_H, 0.0), None);
+        // Six rows: the thumb is about half the track, at the top...
+        let (track, top) = scroll_thumb(r, 6.0 * ROW_H, 0.0).expect("a bar");
+        assert_eq!((track.x, track.w, top.y), (400.0 - SCROLL_W, SCROLL_W, 100.0));
+        assert!((top.h - track.h / 2.0).abs() < 0.01);
+        // ...and at the bottom when scrolled to the end.
+        let (_, end) = scroll_thumb(r, 6.0 * ROW_H, 6.0 * ROW_H - r.h).unwrap();
+        assert!((end.y + end.h - (track.y + track.h)).abs() < 0.01);
+        // Many rows: never thinner than THUMB_MIN.
+        assert_eq!(scroll_thumb(r, 100.0 * ROW_H, 0.0).unwrap().1.h, THUMB_MIN);
+    }
 
     fn filled() -> ClaudePanel {
         let mut c = ClaudePanel::bare();
