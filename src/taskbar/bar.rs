@@ -120,6 +120,8 @@ pub enum BarHit {
     Tray(usize),
     Chevron,
     Mic,
+    /// The speaker: opens the volume, like the battery.
+    Volume,
     Battery,
     Clock,
     /// The strip that shows the desktop.
@@ -144,6 +146,9 @@ pub struct BarScene {
     pub search: bool,
     /// `None` on a PC without one, or when its button is off.
     pub mic: Option<Mic>,
+    /// The speaker as (level 0..=1, muted); `None` without a sound output,
+    /// or when its button is off.
+    pub volume: Option<(f32, bool)>,
     /// (percent, charging); `None` on a PC without a battery.
     pub battery: Option<(u8, bool)>,
     /// Every app, pinned ones first. Those that don't fit go under "more".
@@ -584,6 +589,7 @@ impl Bar {
             chevron: scene.chevron.is_some(),
             search: scene.search,
             mic: scene.mic.is_some(),
+            volume: scene.volume.is_some(),
             battery: scene.battery.is_some(),
             clock: scene.clock.is_some(),
             desktop: scene.desktop,
@@ -756,6 +762,7 @@ fn hits_of(p: &DockParts) -> Vec<(RectF, BarHit)> {
     v.extend(p.chevron.map(|r| (r, BarHit::Chevron)));
     v.extend(p.tray.iter().enumerate().map(|(i, r)| (*r, BarHit::Tray(i))));
     v.extend(p.mic.map(|r| (r, BarHit::Mic)));
+    v.extend(p.volume.map(|r| (r, BarHit::Volume)));
     v.extend(p.battery.map(|r| (r, BarHit::Battery)));
     v.extend(p.clock.map(|r| (r, BarHit::Clock)));
     v.extend(p.desktop.map(|r| (r, BarHit::Desktop)));
@@ -847,6 +854,10 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
     if let (Some(cell), Some(m)) = (parts.mic, scene.mic) {
         let (glyph, color) = mic_look(m, scene.accent, theme);
         p.icon(glyph, cell, MIC_ICON, color);
+    }
+    if let (Some(cell), Some((level, muted))) = (parts.volume, scene.volume) {
+        let color = if muted || level <= 0.0 { MUTED } else { theme.text };
+        p.icon(crate::controls::panel::volume_glyph(level, muted), cell, MIC_ICON, color);
     }
     if let (Some(cell), Some(level)) = (parts.battery, scene.battery) {
         battery(p, cell, level, theme, side.is_vertical());
@@ -1194,7 +1205,7 @@ mod tests {
             active,
             flashing: false,
         };
-        let contents = Contents { search: true, tasks: 8, tray: 0, chevron: true, mic: true, battery: true, clock: true, desktop: true };
+        let contents = Contents { search: true, tasks: 8, tray: 0, chevron: true, mic: true, volume: true, battery: true, clock: true, desktop: true };
         let w = layout_dock(THICK, 1200.0, false, contents, BUTTON_W).len.ceil();
         let lens = lens(w);
         let thick = THICK + lens.swell();
@@ -1217,6 +1228,7 @@ mod tests {
                 hover: None,
                 search: true,
                 mic: Some(Mic { muted: false, in_use: false }),
+                volume: Some((0.6, false)),
                 battery: Some((84, false)),
                 tasks,
                 tray: Vec::new(),

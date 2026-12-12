@@ -143,6 +143,8 @@ enum Deferred {
     Battery,
     /// The microphone was muted or unmuted, or is another one now.
     Mic,
+    /// The speaker's level or mute changed; `None`: look again (new device).
+    Volume(Option<(f32, bool)>),
     /// A shell hook message (code, lParam).
     Shell(usize, isize),
     /// A window was cloaked or uncloaked.
@@ -236,6 +238,8 @@ struct Host {
     hover: Option<(isize, BarHit)>,
     /// Whether the microphone is muted; `None` without one.
     mic: Option<bool>,
+    /// The speaker as (level, muted); `None` without a sound output.
+    volume: Option<(f32, bool)>,
     /// (percent, charging) as last drawn; `None` without a battery.
     battery: Option<(u8, bool)>,
     /// Windows' quick settings had focus as the battery was pressed.
@@ -306,6 +310,7 @@ fn run(job: Deferred) {
         Deferred::AnimDone(key) => slot.iter_mut().for_each(|h| h.on_anim_done(key)),
         Deferred::Battery => slot.iter_mut().for_each(Host::refresh_battery),
         Deferred::Mic => slot.iter_mut().for_each(Host::refresh_mic),
+        Deferred::Volume(v) => slot.iter_mut().for_each(|h| h.set_volume(v)),
         Deferred::Shell(code, lp) => slot.iter_mut().for_each(|h| h.on_shell(code, lp)),
         Deferred::Window(w) => slot.iter_mut().for_each(|h| h.on_window(w)),
         Deferred::Close(w) => slot.iter_mut().for_each(|h| h.on_close(w)),
@@ -350,7 +355,12 @@ fn sync_slot(slot: &mut Option<Host>, cfg: &Config, dev: &RenderDevice, tx: &Eve
 pub fn on_event(e: &AppEvent) {
     match e {
         AppEvent::TrayChanged => run(Deferred::Tray),
-        AppEvent::MicMuted(_) | AppEvent::AudioDeviceChanged => run(Deferred::Mic),
+        AppEvent::MicMuted(_) => run(Deferred::Mic),
+        AppEvent::AudioDeviceChanged => {
+            run(Deferred::Mic);
+            run(Deferred::Volume(None));
+        }
+        AppEvent::Volume { level, muted } => run(Deferred::Volume(Some((*level, *muted)))),
         AppEvent::Notifications(all) => {
             // An app turned off in Windows gets no badge either.
             use crate::notifications::windows_settings::{Allowed, for_app};
@@ -461,6 +471,7 @@ impl Host {
             held: Vec::new(),
             hover: None,
             mic: mic_muted(),
+            volume: speaker(),
             battery: crate::controls::system::battery(),
             quick_was_open: false,
             power: Vec::new(),
@@ -682,6 +693,7 @@ impl Host {
             hover: self.hover.filter(|(h, _)| *h == hwnd.0 as isize).map(|(_, p)| p),
             search: self.cfg.search,
             mic: self.mic_button(),
+            volume: self.volume.filter(|_| self.cfg.volume),
             battery: self.battery,
             tasks,
             tray,
@@ -750,6 +762,19 @@ impl Host {
             self.mic = now;
             self.refresh_tray();
             self.redraw_all();
+        }
+    }
+
+    /// The speaker's button follows the volume (`None`: read it again).
+    fn set_volume(&mut self, v: Option<(f32, bool)>) {
+        let now = v.or_else(speaker);
+        if now != self.volume {
+            let shown = |s: &Self| s.volume.is_some() && s.cfg.volume;
+            let was = shown(self);
+            self.volume = now;
+            if self.cfg.volume || was != shown(self) {
+                self.redraw_all();
+            }
         }
     }
 
@@ -1048,7 +1073,7 @@ impl Host {
             WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_MBUTTONUP | WM_RBUTTONUP if self.bars[i].hiding.place() != Place::Out => {}
             WM_LBUTTONDOWN => {
                 let (x, y) = point(lp);
-                self.quick_was_open = self.bars[i].hit(x, y) == Some(BarHit::Battery) && quick::is_open();
+                self.quick_was_open = matches!(self.bars[i].hit(x, y), Some(BarHit::Battery | BarHit::Volume)) && quick::is_open();
                 self.on_press(i, x, y);
             }
             WM_MOUSEMOVE => {
@@ -1162,6 +1187,10 @@ fn mic_muted() -> Option<bool> {
     crate::controls::audio::Audio::new().ok()?.mic_muted()
 }
 
+fn speaker() -> Option<(f32, bool)> {
+    crate::controls::audio::Audio::new().ok()?.volume()
+}
+
 fn click(h: BarHit, tx: &EventSender, battery: BatteryOpens, quick_was_open: bool) {
     let win = VK_LWIN.0;
     match h {
@@ -1170,7 +1199,7 @@ fn click(h: BarHit, tx: &EventSender, battery: BatteryOpens, quick_was_open: boo
         BarHit::Clock => send_keys(&[win, u16::from(b'N')]),
         BarHit::Desktop => send_keys(&[win, u16::from(b'D')]),
         BarHit::Mic => crate::controls::system::open(tray::MIC_SETTINGS),
-        BarHit::Battery => match battery {
+        BarHit::Battery | BarHit::Volume => match battery {
             BatteryOpens::Island => tx.send(AppEvent::OpenControls),
             BatteryOpens::Windows => quick::toggle(quick_was_open),
         },

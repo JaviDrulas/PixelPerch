@@ -249,6 +249,8 @@ Microphone in use	Micrófono en uso
 Microphone is muted	El micrófono está silenciado
 Microphone mute	Micrófono silenciado
 Microphone on the dock	Micrófono en el dock
+Volume on the dock	Volumen en el dock
+Shows the volume; a click opens it, like the battery	Muestra el volumen; un clic lo abre, como la batería
 Minimal	Minimalista
 Mirror Windows notifications in the island	Reflejar las notificaciones de Windows en la isla
 Mobile hotspot	Punto de acceso móvil

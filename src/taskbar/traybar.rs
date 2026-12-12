@@ -329,6 +329,11 @@ impl Host {
                 (Some(_), _) => tr("Microphone in use").into(),
                 _ => tr("Microphone").into(),
             },
+            BarHit::Volume => match self.volume {
+                Some((_, true)) => tr("Muted").into(),
+                Some((v, _)) => format!("{} {}%", tr("Volume"), (v.clamp(0.0, 1.0) * 100.0).round() as i32),
+                None => tr("Volume").into(),
+            },
             BarHit::Battery => String::new(),
             BarHit::Desktop => tr("Show desktop").into(),
         };

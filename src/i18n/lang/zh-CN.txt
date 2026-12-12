@@ -249,6 +249,8 @@ Microphone in use	麦克风正在使用
 Microphone is muted	麦克风已静音
 Microphone mute	麦克风静音
 Microphone on the dock	程序坞上的麦克风
+Volume on the dock	程序坞上的音量
+Shows the volume; a click opens it, like the battery	显示音量；点击后像电池一样打开它
 Minimal	极简
 Mirror Windows notifications in the island	在灵动岛中同步显示 Windows 通知
 Mobile hotspot	移动热点

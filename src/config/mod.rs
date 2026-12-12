@@ -464,7 +464,10 @@ pub struct TaskbarCfg {
     pub search: bool,
     /// The microphone's button; a click opens its settings.
     pub mic: bool,
-    /// What a click on the battery opens.
+    /// The speaker's button: its level at a glance; a click opens the
+    /// volume, like the battery (a PC without one has no other way there).
+    pub volume: bool,
+    /// What a click on the battery (and the speaker) opens.
     pub battery: BatteryOpens,
     /// The time and date on the dock too (the notch shows them when idle).
     pub clock: bool,
@@ -500,6 +503,7 @@ impl Default for TaskbarCfg {
             desktop_line: true,
             search: true,
             mic: true,
+            volume: true,
             battery: BatteryOpens::Island,
             clock: false,
             wheel_volume: false,
