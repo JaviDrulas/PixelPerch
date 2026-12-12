@@ -250,7 +250,7 @@ Microphone is muted	O microfone está mudo
 Microphone mute	Microfone mudo
 Microphone on the dock	Microfone no dock
 Volume on the dock	Volume no dock
-Shows the volume; a click opens it, like the battery	Mostra o volume; um clique o abre, como a bateria
+Shows the volume; a click opens the volume mixer	Mostra o volume; um clique abre o mixer de volume
 Minimal	Minimalista
 Mirror Windows notifications in the island	Espelhar as notificações do Windows na ilha
 Mobile hotspot	Hotspot móvel

@@ -250,7 +250,7 @@ Microphone is muted	माइक्रोफ़ोन म्यूट है
 Microphone mute	माइक्रोफ़ोन म्यूट
 Microphone on the dock	डॉक पर माइक्रोफ़ोन
 Volume on the dock	डॉक पर वॉल्यूम
-Shows the volume; a click opens it, like the battery	वॉल्यूम दिखाता है; क्लिक करने पर बैटरी की तरह इसे खोलता है
+Shows the volume; a click opens the volume mixer	वॉल्यूम दिखाता है; क्लिक करने पर वॉल्यूम मिक्सर खुलता है
 Minimal	न्यूनतम
 Mirror Windows notifications in the island	आइलैंड में Windows सूचनाएँ दिखाएँ
 Mobile hotspot	मोबाइल हॉटस्पॉट

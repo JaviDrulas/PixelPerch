@@ -250,7 +250,7 @@ Microphone is muted	マイクはミュート中
 Microphone mute	マイクのミュート
 Microphone on the dock	ドックのマイク
 Volume on the dock	ドックの音量
-Shows the volume; a click opens it, like the battery	音量を表示します。クリックするとバッテリーと同じように開きます
+Shows the volume; a click opens the volume mixer	音量を表示します。クリックで音量ミキサーを開きます
 Minimal	ミニマル
 Mirror Windows notifications in the island	Windows の通知をアイランドにも表示
 Mobile hotspot	モバイル ホットスポット

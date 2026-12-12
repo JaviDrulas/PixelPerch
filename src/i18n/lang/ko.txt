@@ -250,7 +250,7 @@ Microphone is muted	마이크 음소거됨
 Microphone mute	마이크 음소거
 Microphone on the dock	독에 마이크 표시
 Volume on the dock	독에 볼륨 표시
-Shows the volume; a click opens it, like the battery	볼륨을 표시합니다. 클릭하면 배터리처럼 열립니다
+Shows the volume; a click opens the volume mixer	볼륨을 표시합니다. 클릭하면 볼륨 믹서가 열립니다
 Minimal	미니멀
 Mirror Windows notifications in the island	아일랜드에 Windows 알림 표시
 Mobile hotspot	모바일 핫스팟

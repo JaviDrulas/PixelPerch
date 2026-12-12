@@ -120,7 +120,7 @@ pub enum BarHit {
     Tray(usize),
     Chevron,
     Mic,
-    /// The speaker: opens the volume, like the battery.
+    /// The speaker: opens Windows' volume mixer.
     Volume,
     Battery,
     Clock,

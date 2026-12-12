@@ -250,7 +250,7 @@ Microphone is muted	Mikrofon stummgeschaltet
 Microphone mute	Mikrofon stumm
 Microphone on the dock	Mikrofon im Dock
 Volume on the dock	Lautstärke im Dock
-Shows the volume; a click opens it, like the battery	Zeigt die Lautstärke; ein Klick öffnet sie, wie der Akku
+Shows the volume; a click opens the volume mixer	Zeigt die Lautstärke; ein Klick öffnet den Lautstärkemixer
 Minimal	Minimal
 Mirror Windows notifications in the island	Windows-Benachrichtigungen in der Insel spiegeln
 Mobile hotspot	Mobiler Hotspot

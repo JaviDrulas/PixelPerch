@@ -250,7 +250,7 @@ Microphone is muted	Микрофон выключен
 Microphone mute	Отключение микрофона
 Microphone on the dock	Микрофон в доке
 Volume on the dock	Громкость в доке
-Shows the volume; a click opens it, like the battery	Показывает громкость; щелчок открывает её, как батарея
+Shows the volume; a click opens the volume mixer	Показывает громкость; щелчок открывает микшер громкости
 Minimal	Минимализм
 Mirror Windows notifications in the island	Дублировать уведомления Windows на острове
 Mobile hotspot	Мобильный хот-спот

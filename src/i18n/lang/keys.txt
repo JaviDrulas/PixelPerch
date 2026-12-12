@@ -433,7 +433,7 @@ Show notch
 Show notifications
 Show tray icon
 Showers
-Shows the volume; a click opens it, like the battery
+Shows the volume; a click opens the volume mixer
 Shows when it's muted or in use; a click opens its settings
 Shrink to a thin line so it never covers tabs
 Side

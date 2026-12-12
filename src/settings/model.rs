@@ -310,7 +310,7 @@ pub fn pages() -> Vec<Page> {
                 row(k!("Unread badges"), k!("Counts an app's new notifications on its icon"), toggle("taskbar", "badges", |c| c.taskbar.badges)).apart(),
                 row(k!("Search on the dock"), k!("Opens Windows' search"), toggle("taskbar", "search", |c| c.taskbar.search)),
                 row(k!("Microphone on the dock"), k!("Shows when it's muted or in use; a click opens its settings"), toggle("taskbar", "mic", |c| c.taskbar.mic)),
-                row(k!("Volume on the dock"), k!("Shows the volume; a click opens it, like the battery"), toggle("taskbar", "volume", |c| c.taskbar.volume)),
+                row(k!("Volume on the dock"), k!("Shows the volume; a click opens the volume mixer"), toggle("taskbar", "volume", |c| c.taskbar.volume)),
                 row(
                     k!("Battery opens"),
                     k!("PixelPerch's controls on the island, or Windows' quick settings"),
