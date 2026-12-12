@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::BOOL;
 
-use super::hide::{Hiding, Place, Seen, cover_of};
+use super::hide::{Cover, Hiding, Place, Seen, cover_of};
 use super::{Host, winwatch};
 use crate::layout::RectI;
 use crate::{log, monitors};
@@ -63,6 +63,14 @@ fn in_front_order(wanted: &HashSet<isize>) -> Vec<HWND> {
     walk.1
 }
 
+/// The screen of the Start menu, search or notification centre, when one of
+/// them is the front window (all are `Windows.UI.Core.CoreWindow`). Windows
+/// shows its own taskbar with them, even over a fullscreen game.
+fn shell_screen() -> Option<String> {
+    let front = HWND(winwatch::foreground()? as *mut _);
+    (winwatch::class_of(front) == "Windows.UI.Core.CoreWindow").then(|| see(front).map(|(id, _)| id)).flatten()
+}
+
 /// A window and the screen it is on.
 fn see(hwnd: HWND) -> Option<(String, Seen)> {
     let mut r = RECT::default();
@@ -87,12 +95,13 @@ impl Host {
         let seen: Vec<(isize, String, Seen)> = in_front_order(&wanted).into_iter().filter_map(|h| see(h).map(|(id, s)| (h.0 as isize, id, s))).collect();
         self.note_screens(seen.iter().filter(|(_, _, s)| !monitors::is_desktop(&s.class)).map(|(h, id, _)| (*h, id.clone())).collect());
         let windows: Vec<(String, Seen)> = seen.into_iter().map(|(_, id, s)| (id, s)).collect();
+        let shell = shell_screen();
         for i in 0..self.bars.len() {
             let Some(dock) = self.bars[i].dock() else { continue };
             let screen = &self.bars[i].monitor;
             // The desktop is one window over all screens.
             let here: Vec<Seen> = windows.iter().filter(|(id, s)| *id == screen.id || monitors::is_desktop(&s.class)).map(|(_, s)| s.clone()).collect();
-            let cover = cover_of(&here, screen.rect, dock, self.cfg.hiding());
+            let cover = if shell.as_deref() == Some(screen.id.as_str()) { Cover::Shell } else { cover_of(&here, screen.rect, dock, self.cfg.hiding()) };
             let next = self.bars[i].hiding.set_cover(cover, self.in_use(i));
             self.apply_hiding(i, next);
         }

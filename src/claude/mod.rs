@@ -211,21 +211,6 @@ pub fn draw_dots(p: &mut Painter, right: f32, h: f32, dots: &[Dot]) {
     }
 }
 
-/// The thin line in pieces, one for each dot, in its colour.
-pub fn draw_line(p: &mut Painter, r: RectF, dots: &[Dot]) {
-    let (n, _) = shown(dots.len());
-    if n == 0 {
-        return;
-    }
-    let gap = 3.0;
-    let w = (r.w - gap * (n - 1) as f32) / n as f32;
-    for (i, d) in dots[..n].iter().enumerate() {
-        let c = d.color;
-        let alpha = if d.kind == DotKind::Working { 0x99 } else { 0xF2 };
-        p.round_rect(RectF { x: r.x + i as f32 * (w + gap), w, ..r }, r.h / 2.0, Rgba(c.0, c.1, c.2, alpha));
-    }
-}
-
 /// Where the closed island sits on the screen, in pixels, and how round it
 /// is closed and open. Clotch is told, so its order box can grow out of the
 /// island the way the open island does.
@@ -416,6 +401,5 @@ pub(crate) mod tests {
             dots.extend(some_dots());
             draw_dots(p, 190.0, 34.0, &dots);
         });
-        shot::take("claude-line", 120, 12, |p| draw_line(p, RectF { x: 10.0, y: 4.0, w: 100.0, h: 4.0 }, &some_dots()));
     }
 }
