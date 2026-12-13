@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GWL_STYLE, GetCursorPos, GetSystemMetrics, GetWindowLongW, GetWindowRect, IsIconic, IsWindowArranged, IsWindowVisible, IsZoomed, KillTimer, SM_CXSCREEN,
+    EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetCursorPos, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE, GetSystemMetrics, GetWindowLongW, GetWindowRect, IsIconic, IsWindowArranged, IsWindowVisible, IsZoomed, KillTimer, SM_CXSCREEN,
     SM_CYSCREEN, SetTimer, WS_CAPTION, WS_THICKFRAME,
 };
 use windows::core::BOOL;
@@ -83,20 +83,29 @@ pub(super) fn dismiss_shell(dock: HWND) {
         trace(&format!("click: front is {class}, nothing to close"));
         return;
     }
+    let ex = unsafe { GetWindowLongPtrW(dock, GWL_EXSTYLE) } as u32;
     let first = winwatch::take_foreground(dock.0 as isize, false);
-    let mut line = format!("click: Start in front; SetForegroundWindow={first}");
-    if is_shell_front() {
-        // Plan B: borrowing the input queue of Start's thread lifts the
-        // foreground lock that Windows may keep for it.
-        let second = winwatch::take_foreground(dock.0 as isize, true);
-        line.push_str(&format!(", with AttachThreadInput={second}"));
-    }
     let after = winwatch::foreground().map(|h| winwatch::class_of(HWND(h as *mut _))).unwrap_or_default();
-    trace(&format!("{line}; front now {after}"));
+    trace(&format!(
+        "click: Start still in front (noactivate={}); SetForegroundWindow={first}; front now {after}",
+        ex & WS_EX_NOACTIVATE.0 != 0
+    ));
 }
 
-fn is_shell_front() -> bool {
+/// Whether the Start menu, search or notification centre is the front window.
+pub(super) fn shell_in_front() -> bool {
     winwatch::foreground().is_some_and(|h| winwatch::class_of(HWND(h as *mut _)) == "Windows.UI.Core.CoreWindow")
+}
+
+/// Drops the dock's "never activate" style while Start is in front and puts
+/// it back after, so that only then a click activates the dock (and closes
+/// Start). Runs on every hit test, which comes before the click itself.
+pub(super) fn sync_activatable(dock: HWND) {
+    let ex = unsafe { GetWindowLongPtrW(dock, GWL_EXSTYLE) };
+    let want = if shell_in_front() { ex & !(WS_EX_NOACTIVATE.0 as isize) } else { ex | WS_EX_NOACTIVATE.0 as isize };
+    if want != ex {
+        unsafe { SetWindowLongPtrW(dock, GWL_EXSTYLE, want) };
+    }
 }
 
 /// TEMPORARY (13/12): what a click with Start open does, to %TEMP%\pixelperch-shell.log,
