@@ -78,8 +78,36 @@ fn shell_screen() -> Option<String> {
 /// (Windows allows it: the dock just got the click) makes them close.
 pub(super) fn dismiss_shell(dock: HWND) {
     let Some(front) = winwatch::foreground() else { return };
-    if winwatch::class_of(HWND(front as *mut _)) == "Windows.UI.Core.CoreWindow" {
-        winwatch::activate(dock.0 as isize);
+    let class = winwatch::class_of(HWND(front as *mut _));
+    if class != "Windows.UI.Core.CoreWindow" {
+        trace(&format!("click: front is {class}, nothing to close"));
+        return;
+    }
+    let first = winwatch::take_foreground(dock.0 as isize, false);
+    let mut line = format!("click: Start in front; SetForegroundWindow={first}");
+    if is_shell_front() {
+        // Plan B: borrowing the input queue of Start's thread lifts the
+        // foreground lock that Windows may keep for it.
+        let second = winwatch::take_foreground(dock.0 as isize, true);
+        line.push_str(&format!(", with AttachThreadInput={second}"));
+    }
+    let after = winwatch::foreground().map(|h| winwatch::class_of(HWND(h as *mut _))).unwrap_or_default();
+    trace(&format!("{line}; front now {after}"));
+}
+
+fn is_shell_front() -> bool {
+    winwatch::foreground().is_some_and(|h| winwatch::class_of(HWND(h as *mut _)) == "Windows.UI.Core.CoreWindow")
+}
+
+/// TEMPORARY (13/12): what a click with Start open does, to %TEMP%\pixelperch-shell.log,
+/// while the fix is tried by hand. Remove once it works.
+fn trace(msg: &str) {
+    use std::io::Write;
+    log::debug(msg);
+    let path = std::env::temp_dir().join("pixelperch-shell.log");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let _ = writeln!(f, "{t} {msg}");
     }
 }
 
