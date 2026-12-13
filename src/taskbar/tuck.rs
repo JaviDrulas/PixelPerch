@@ -71,6 +71,18 @@ fn shell_screen() -> Option<String> {
     (winwatch::class_of(front) == "Windows.UI.Core.CoreWindow").then(|| see(front).map(|(id, _)| id)).flatten()
 }
 
+/// Closes the Start menu, search or notification centre if one is in front.
+/// They sit in a band above every topmost window, so the previews and menus
+/// the click is about to open would land under them; and the dock never takes
+/// the focus, so they don't notice the click and stay. Taking the foreground
+/// (Windows allows it: the dock just got the click) makes them close.
+pub(super) fn dismiss_shell(dock: HWND) {
+    let Some(front) = winwatch::foreground() else { return };
+    if winwatch::class_of(HWND(front as *mut _)) == "Windows.UI.Core.CoreWindow" {
+        winwatch::activate(dock.0 as isize);
+    }
+}
+
 /// A window and the screen it is on.
 fn see(hwnd: HWND) -> Option<(String, Seen)> {
     let mut r = RECT::default();
