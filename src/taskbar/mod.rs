@@ -11,6 +11,7 @@
 //! the outer call returns.
 
 
+mod app_badges;
 mod appbar;
 pub mod badges;
 pub mod bar;
@@ -159,6 +160,8 @@ enum Deferred {
     Notifications(Vec<NotifItem>),
     /// Win and a digit (the app, and whether for a new window).
     Number(usize, bool),
+    /// The numbers Store apps put on their buttons.
+    AppBadges(HashMap<String, usize>),
 }
 
 thread_local! {
@@ -175,6 +178,8 @@ thread_local! {
     static SHELL_MSG: Cell<u32> = const { Cell::new(0) };
     /// The notifications as last reported, for a dock started later.
     static NOTES: RefCell<Vec<NotifItem>> = const { RefCell::new(Vec::new()) };
+    /// The last numbers Store apps set, for a bar started later.
+    static APP_BADGES: RefCell<HashMap<String, usize>> = RefCell::new(HashMap::new());
     /// What Explorer broadcasts when it has made its taskbar.
     static CREATED_MSG: u32 = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
 }
@@ -318,6 +323,7 @@ fn run(job: Deferred) {
         Deferred::Explorer => slot.iter_mut().for_each(Host::check_explorer),
         Deferred::Notifications(all) => slot.iter_mut().for_each(|h| h.on_notifications(&all)),
         Deferred::Number(n, new) => slot.iter_mut().for_each(|h| h.on_number(n, new)),
+        Deferred::AppBadges(apps) => slot.iter_mut().for_each(|h| h.on_app_badges(apps.clone())),
     });
 }
 
@@ -367,6 +373,10 @@ pub fn on_event(e: &AppEvent) {
             let all: Vec<NotifItem> = all.iter().filter(|i| for_app(&i.aumid) != Allowed::Nothing).cloned().collect();
             NOTES.with_borrow_mut(|n| *n = all.clone());
             run(Deferred::Notifications(all));
+        }
+        AppEvent::AppBadges(apps) => {
+            APP_BADGES.with_borrow_mut(|a| *a = apps.clone());
+            run(Deferred::AppBadges(apps.clone()));
         }
         _ => {}
     }
@@ -520,6 +530,8 @@ impl Host {
         // Windows' own bar.
         h.start_tray();
         NOTES.with_borrow(|n| h.badges.update(n));
+        h.badges.set_apps(APP_BADGES.with_borrow(|a| a.clone()));
+        app_badges::start(&h.tx);
         h.redraw_all();
         h.refresh_hiding();
         h.arm_clock();
@@ -887,6 +899,11 @@ impl Host {
             Some(k) => k.report_to(b.hwnd),
             None => self.number_keys = numkeys::NumberKeys::start(b.hwnd).map_err(|e| log::debug(&format!("taskbar: {e}"))).ok(),
         }
+    }
+
+    fn on_app_badges(&mut self, apps: HashMap<String, usize>) {
+        self.badges.set_apps(apps);
+        self.redraw_all();
     }
 
     fn on_notifications(&mut self, all: &[NotifItem]) {

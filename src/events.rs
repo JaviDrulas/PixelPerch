@@ -77,6 +77,8 @@ pub enum AppEvent {
     Notifications(Vec<crate::notifications::store::NotifItem>),
     /// Whether Windows allowed reading notifications.
     NotificationAccess(bool),
+    /// The number each Store app shows on its taskbar button (id in lower case).
+    AppBadges(std::collections::HashMap<String, usize>),
     /// Quick Controls state (only while that tab is open).
     Controls(crate::controls::service::ControlsState),
     /// A command picked from the dock's own menu (as from the tray icon's).

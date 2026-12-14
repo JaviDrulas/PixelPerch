@@ -1,0 +1,233 @@
+//! The numbers Store apps (Teams, Xbox, Mail...) put on their own taskbar
+//! button. They don't reach us as notifications: Windows keeps them in its
+//! notification database, so a background thread reads a copy of it when it
+//! changes and reports `AppEvent::AppBadges`.
+//!
+//! Apps outside the Store (Telegram...) draw their number with an overlay
+//! icon instead, which only Explorer gets to see.
+
+use std::collections::HashMap;
+use std::ffi::{CStr, c_char, c_int, c_void};
+use std::path::{Path, PathBuf};
+use std::sync::Once;
+use std::time::{Duration, SystemTime};
+
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows::core::{s, w};
+
+use crate::events::{AppEvent, EventSender};
+use crate::log;
+
+/// How often the database's date is looked at (reading it is only on change).
+const POLL: Duration = Duration::from_secs(3);
+
+/// The last badge of each app.
+const QUERY: &CStr = c"select h.PrimaryId, n.Payload from Notification n \
+    join NotificationHandler h on h.RecordId = n.HandlerId \
+    where n.Type = 'badge' order by n.rowid";
+
+static START: Once = Once::new();
+
+/// Starts the reader once for the whole run.
+pub fn start(tx: &EventSender) {
+    let tx = tx.clone();
+    START.call_once(move || {
+        let spawned = std::thread::Builder::new().name("app-badges".into()).spawn(move || watch(tx));
+        if let Err(e) = spawned {
+            log::debug(&format!("taskbar: no app badges: {e}"));
+        }
+    });
+}
+
+fn watch(tx: EventSender) {
+    let Some(dir) = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join(r"Microsoft\Windows\Notifications")) else { return };
+    let Some(sql) = Sqlite::load() else {
+        log::debug("taskbar: no winsqlite3, no app badges");
+        return;
+    };
+    let copy = std::env::temp_dir().join("pixelperch-wpn");
+    let mut last: Option<(Option<SystemTime>, Option<SystemTime>)> = None;
+    let mut sent: Option<HashMap<String, usize>> = None;
+    loop {
+        let stamp = (modified(&dir.join("wpndatabase.db")), modified(&dir.join("wpndatabase.db-wal")));
+        if last != Some(stamp) {
+            last = Some(stamp);
+            match read(&sql, &dir, &copy) {
+                Ok(now) if sent.as_ref() != Some(&now) => {
+                    let shown: Vec<String> = now.iter().filter(|(_, n)| **n > 0).map(|(a, n)| format!("{a}={n}")).collect();
+                    log::debug(&format!("taskbar: app badges: {}", shown.join(", ")));
+                    tx.send(AppEvent::AppBadges(now.clone()));
+                    sent = Some(now);
+                }
+                Ok(_) => {}
+                Err(e) => log::debug(&format!("taskbar: app badges: {e}")),
+            }
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+fn modified(p: &Path) -> Option<SystemTime> {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok()
+}
+
+/// Windows has the database open: we read our own copy of it (and of its
+/// write-ahead log, where the newest changes are).
+fn read(sql: &Sqlite, dir: &Path, copy: &Path) -> Result<HashMap<String, usize>, String> {
+    std::fs::create_dir_all(copy).map_err(|e| e.to_string())?;
+    let db = copy.join("wpndatabase.db");
+    for ext in ["", "-wal"] {
+        let to = copy.join(format!("wpndatabase.db{ext}"));
+        let _ = std::fs::remove_file(&to);
+        let from = dir.join(format!("wpndatabase.db{ext}"));
+        if from.exists() {
+            copy_shared(&from, &to)?;
+        }
+    }
+    let _ = std::fs::remove_file(copy.join("wpndatabase.db-shm"));
+    let rows = sql.rows(&db)?;
+    Ok(latest(rows))
+}
+
+/// Copies a file another process holds open for writing.
+fn copy_shared(from: &Path, to: &Path) -> Result<(), String> {
+    use std::os::windows::fs::OpenOptionsExt;
+    // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+    let mut src = std::fs::OpenOptions::new().read(true).share_mode(7).open(from).map_err(|e| e.to_string())?;
+    let mut dst = std::fs::File::create(to).map_err(|e| e.to_string())?;
+    std::io::copy(&mut src, &mut dst).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// One number per app (id in lower case) from its badges, oldest first; an
+/// app whose last badge is a glyph has none (zero is a number: all read).
+fn latest(rows: Vec<(String, String)>) -> HashMap<String, usize> {
+    let mut last: HashMap<String, Option<usize>> = HashMap::new();
+    for (app, payload) in rows {
+        last.insert(app.to_lowercase(), badge_value(&payload));
+    }
+    last.into_iter().filter_map(|(app, n)| Some((app, n?))).collect()
+}
+
+/// The number in `<badge value="4"/>`; glyphs ("busy", "alert"...) are none.
+pub fn badge_value(payload: &str) -> Option<usize> {
+    let rest = &payload[payload.find("value")? + 5..];
+    let rest = rest.trim_start().strip_prefix('=')?.trim_start();
+    let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    let inner = &rest[1..];
+    inner[..inner.find(quote)?].trim().parse().ok()
+}
+
+type Open = unsafe extern "system" fn(*const c_char, *mut *mut c_void, c_int, *const c_char) -> c_int;
+type Prepare = unsafe extern "system" fn(*mut c_void, *const c_char, c_int, *mut *mut c_void, *mut *const c_char) -> c_int;
+type Step = unsafe extern "system" fn(*mut c_void) -> c_int;
+type Column = unsafe extern "system" fn(*mut c_void, c_int) -> *const c_void;
+type Bytes = unsafe extern "system" fn(*mut c_void, c_int) -> c_int;
+type Close = unsafe extern "system" fn(*mut c_void) -> c_int;
+
+const SQLITE_ROW: c_int = 100;
+const SQLITE_OPEN_READWRITE: c_int = 2;
+
+/// Windows' own SQLite (winsqlite3.dll), so no library comes with us.
+struct Sqlite {
+    open: Open,
+    prepare: Prepare,
+    step: Step,
+    blob: Column,
+    bytes: Bytes,
+    finalize: Close,
+    close: Close,
+}
+
+impl Sqlite {
+    fn load() -> Option<Sqlite> {
+        unsafe {
+            let lib = LoadLibraryW(w!("winsqlite3.dll")).ok()?;
+            Some(Sqlite {
+                open: std::mem::transmute::<unsafe extern "system" fn() -> isize, Open>(GetProcAddress(lib, s!("sqlite3_open_v2"))?),
+                prepare: std::mem::transmute::<unsafe extern "system" fn() -> isize, Prepare>(GetProcAddress(lib, s!("sqlite3_prepare_v2"))?),
+                step: std::mem::transmute::<unsafe extern "system" fn() -> isize, Step>(GetProcAddress(lib, s!("sqlite3_step"))?),
+                blob: std::mem::transmute::<unsafe extern "system" fn() -> isize, Column>(GetProcAddress(lib, s!("sqlite3_column_blob"))?),
+                bytes: std::mem::transmute::<unsafe extern "system" fn() -> isize, Bytes>(GetProcAddress(lib, s!("sqlite3_column_bytes"))?),
+                finalize: std::mem::transmute::<unsafe extern "system" fn() -> isize, Close>(GetProcAddress(lib, s!("sqlite3_finalize"))?),
+                close: std::mem::transmute::<unsafe extern "system" fn() -> isize, Close>(GetProcAddress(lib, s!("sqlite3_close"))?),
+            })
+        }
+    }
+
+    /// (app id, payload) of every badge in the database at `path`.
+    fn rows(&self, path: &Path) -> Result<Vec<(String, String)>, String> {
+        let name = std::ffi::CString::new(path.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        unsafe {
+            let mut db = std::ptr::null_mut();
+            // Read-write: SQLite folds our copy of the log into it.
+            let rc = (self.open)(name.as_ptr(), &mut db, SQLITE_OPEN_READWRITE, std::ptr::null());
+            if rc != 0 {
+                (self.close)(db);
+                return Err(format!("open {rc}"));
+            }
+            let mut st = std::ptr::null_mut();
+            let rc = (self.prepare)(db, QUERY.as_ptr(), -1, &mut st, std::ptr::null_mut());
+            if rc != 0 {
+                (self.close)(db);
+                return Err(format!("query {rc}"));
+            }
+            while (self.step)(st) == SQLITE_ROW {
+                out.push((self.text(st, 0), self.text(st, 1)));
+            }
+            (self.finalize)(st);
+            (self.close)(db);
+        }
+        Ok(out)
+    }
+
+    /// Column `i` as text, whether stored as text or bytes.
+    unsafe fn text(&self, st: *mut c_void, i: c_int) -> String {
+        unsafe {
+            let p = (self.blob)(st, i) as *const u8;
+            let n = (self.bytes)(st, i);
+            if p.is_null() || n <= 0 {
+                return String::new();
+            }
+            String::from_utf8_lossy(std::slice::from_raw_parts(p, n as usize)).into_owned()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_are_read_and_glyphs_are_not() {
+        assert_eq!(badge_value(r#"<badge value="4"/>"#), Some(4));
+        assert_eq!(badge_value("<badge version='1' value = '12' />"), Some(12));
+        assert_eq!(badge_value(r#"<badge value="busy"/>"#), None);
+        assert_eq!(badge_value("<badge/>"), None);
+    }
+
+    #[test]
+    fn the_last_badge_of_each_app_counts() {
+        let rows = vec![
+            ("MSTeams_8wekyb3d8bbwe!MSTeams".to_string(), r#"<badge value="3"/>"#.to_string()),
+            ("Xbox!App".to_string(), r#"<badge value="4"/>"#.to_string()),
+            ("MSTeams_8wekyb3d8bbwe!MSTeams".to_string(), r#"<badge value="1"/>"#.to_string()),
+            ("Mail!App".to_string(), r#"<badge value="2"/>"#.to_string()),
+            ("Mail!App".to_string(), r#"<badge value="0"/>"#.to_string()),
+        ];
+        let got = latest(rows);
+        assert_eq!(got.get("msteams_8wekyb3d8bbwe!msteams"), Some(&1));
+        assert_eq!(got.get("xbox!app"), Some(&4));
+        assert_eq!(got.get("mail!app"), Some(&0));
+    }
+
+    /// Reads this PC's real database (run by hand with --ignored).
+    #[test]
+    #[ignore]
+    fn reads_this_pc() {
+        let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join(r"Microsoft\Windows\Notifications");
+        let copy = std::env::temp_dir().join("pixelperch-wpn-test");
+        let got = read(&Sqlite::load().unwrap(), &dir, &copy).unwrap();
+        println!("{got:?}");
+    }
+}

@@ -1275,6 +1275,7 @@ impl App {
             | AppEvent::CapsLock(_)
             | AppEvent::Brightness(_)
             | AppEvent::BluetoothConnected { .. }
+            | AppEvent::AppBadges(_)
             | AppEvent::TrayChanged => {}
         }
     }
