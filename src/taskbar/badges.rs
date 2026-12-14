@@ -28,7 +28,8 @@ impl Badges {
 
     /// The app with these ids (lower case) is in front: all of its are seen.
     pub fn saw(&mut self, app_ids: &[String]) {
-        self.seen.extend(self.items.iter().filter(|(_, a)| app_ids.contains(a)).map(|(id, _)| *id));
+        let fams = families(app_ids);
+        self.seen.extend(self.items.iter().filter(|(_, a)| is_of(a, app_ids, &fams)).map(|(id, _)| *id));
     }
 
     /// The numbers Store apps set on their buttons changed.
@@ -39,11 +40,38 @@ impl Badges {
     /// An app's own number when it sets one (Teams knows what is unread),
     /// else its notifications not seen yet.
     pub fn count(&self, app_ids: &[String]) -> usize {
-        if let Some(n) = app_ids.iter().filter_map(|a| self.apps.get(a)).max() {
-            return *n;
+        let fams = families(app_ids);
+        if let Some(n) = self.apps.iter().filter(|(a, _)| is_of(a, app_ids, &fams)).map(|(_, n)| *n).max() {
+            return n;
         }
-        self.items.iter().filter(|(id, a)| !self.seen.contains(id) && app_ids.contains(a)).count()
+        self.items.iter().filter(|(id, a)| !self.seen.contains(id) && is_of(a, app_ids, &fams)).count()
     }
+}
+
+/// Whether a notification's app id (lower case) is one of these apps': the
+/// same id, or the same Store package (Teams' window and its notifications
+/// don't carry the same id).
+fn is_of(aumid: &str, app_ids: &[String], fams: &[String]) -> bool {
+    app_ids.iter().any(|a| a == aumid) || package_family(aumid).is_some_and(|f| fams.contains(&f))
+}
+
+fn families(app_ids: &[String]) -> Vec<String> {
+    app_ids.iter().filter_map(|a| package_family(a)).collect()
+}
+
+/// The Store package (lower case) an app id ("Pkg_hash!App") or a program
+/// under WindowsApps (...\WindowsApps\Pkg_1.2_x64__hash\app.exe) is from.
+pub fn package_family(id: &str) -> Option<String> {
+    let id = id.to_lowercase();
+    if let Some(i) = id.find("\\windowsapps\\") {
+        let folder = id[i + 13..].split('\\').next()?;
+        let name = folder.split('_').next()?;
+        let publisher = folder.rsplit_once("__")?.1;
+        return (!name.is_empty() && !publisher.is_empty()).then(|| format!("{name}_{publisher}"));
+    }
+    let (fam, _) = id.split_once('!')?;
+    // A Store family always ends in its publisher's hash.
+    fam.contains('_').then(|| fam.to_string())
 }
 
 /// What a badge says; nothing for none.
@@ -93,5 +121,20 @@ mod tests {
         assert_eq!(b.count(&["teams!app".into()]), 7);
         assert_eq!(b.count(&["xbox!app".into()]), 0);
         assert_eq!(b.count(&["mail".into()]), 1);
+    }
+
+    #[test]
+    fn store_apps_match_by_package_too() {
+        assert_eq!(package_family(r"C:\Program Files\WindowsApps\MSTeams_26334.1703.5459.7547_x64__8wekyb3d8bbwe\ms-teams.exe").as_deref(), Some("msteams_8wekyb3d8bbwe"));
+        assert_eq!(package_family("MSTeams_8wekyb3d8bbwe!MSTeams").as_deref(), Some("msteams_8wekyb3d8bbwe"));
+        assert_eq!(package_family("Telegram.TelegramDesktop"), None);
+        assert_eq!(package_family(r"C:\Apps\x.exe"), None);
+        let mut b = Badges::default();
+        b.update(&[note(1, "MSTeams_8wekyb3d8bbwe!MSTeams")]);
+        let window = [r"c:\program files\windowsapps\msteams_26334.1703.5459.7547_x64__8wekyb3d8bbwe\ms-teams.exe".to_string()];
+        assert_eq!(b.count(&window), 1);
+        b.set_apps(HashMap::from([("msteams_8wekyb3d8bbwe!msteams".to_string(), 5)]));
+        assert_eq!(b.count(&window), 5);
+        assert_eq!(b.count(&["other_hash!app".into()]), 0);
     }
 }

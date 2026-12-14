@@ -354,7 +354,9 @@ impl Host {
             PinTarget::Path(_) => None,
         });
         let windows = g.windows.iter().filter_map(|h| self.tasks.window(*h)?.aumid.clone());
-        windows.chain(pin).chain([g.key.clone()]).map(|s| s.to_lowercase()).collect()
+        // The program's path too: a Store app is known by its package folder.
+        let exes = g.windows.iter().filter_map(|h| Some(self.tasks.window(*h)?.exe.clone()).filter(|e| !e.is_empty()));
+        windows.chain(exes).chain(pin).chain([g.key.clone()]).map(|s| s.to_lowercase()).collect()
     }
 
     /// The app in front has shown what it had to say.
