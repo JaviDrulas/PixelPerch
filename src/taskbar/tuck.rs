@@ -84,7 +84,7 @@ pub(super) fn dismiss_shell() {
     let Some(front) = winwatch::foreground() else { return };
     let class = winwatch::class_of(HWND(front as *mut _));
     if class != "Windows.UI.Core.CoreWindow" {
-        trace(&format!("click: front is {class}, nothing to close"));
+        log::debug(&format!("click: front is {class}, nothing to close"));
         return;
     }
     let key = |flags| INPUT {
@@ -93,7 +93,7 @@ pub(super) fn dismiss_shell() {
     };
     let sent = unsafe { SendInput(&[key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32) };
     DISMISSED_AT.store(now_ms(), Ordering::Relaxed);
-    trace(&format!("click: Start in front, Esc sent ({sent} keys)"));
+    log::debug(&format!("click: Start in front, Esc sent ({sent} keys)"));
 }
 
 static DISMISSED_AT: AtomicU64 = AtomicU64::new(0);
@@ -112,18 +112,6 @@ pub(super) fn shell_in_front() -> bool {
 /// what the click opens shows as it goes).
 pub(super) fn shell_covers() -> bool {
     shell_in_front() && now_ms().saturating_sub(DISMISSED_AT.load(Ordering::Relaxed)) > 1500
-}
-
-/// TEMPORARY (13/12): what a click with Start open does, to %TEMP%\pixelperch-shell.log,
-/// while the fix is tried by hand. Remove once it works.
-pub(super) fn trace(msg: &str) {
-    use std::io::Write;
-    log::debug(msg);
-    let path = std::env::temp_dir().join("pixelperch-shell.log");
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-        let _ = writeln!(f, "{t} {msg}");
-    }
 }
 
 /// A window and the screen it is on.

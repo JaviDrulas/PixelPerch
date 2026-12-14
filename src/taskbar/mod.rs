@@ -1046,7 +1046,7 @@ impl Host {
         // A click on the dock out with Start open closes Start first: what the
         // click opens would otherwise stay under it (Javi, 13/12).
         if matches!(msg, WM_LBUTTONDOWN | WM_MBUTTONDOWN | WM_RBUTTONDOWN) {
-            tuck::trace(&format!("button down on the dock (place {:?})", self.bars[i].hiding.place()));
+            crate::log::debug(&format!("button down on the dock (place {:?})", self.bars[i].hiding.place()));
             if self.bars[i].hiding.place() == Place::Out {
                 tuck::dismiss_shell();
             }
