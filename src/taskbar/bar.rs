@@ -98,6 +98,7 @@ const FLASH_ALPHA: u8 = 0x60;
 const BADGE_H: f32 = 13.0;
 const BADGE_TEXT: f32 = 9.0;
 const BADGE_OVER: f32 = 5.0;
+const BADGE_DOT: f32 = 10.0;
 const BADGE_COLOR: Rgba = Rgba(0xE5, 0x39, 0x4B, 0xFF);
 /// An icon grown less than this is drawn as it is.
 const ZOOM_MIN: f32 = 1.02;
@@ -903,9 +904,15 @@ fn task(p: &mut Painter, cell: RectF, t: &TaskCell, accent: Rgba, look: &Look) {
     }
     if let Some(n) = &t.badge {
         let st = TextStyle { size: BADGE_TEXT, weight: 700, color: Rgba(0xFF, 0xFF, 0xFF, 0xFF), align: Align::Center, ..TextStyle::default() };
-        let r = badge_rect(icon, p.text_width(n, &st));
-        p.round_rect(r, BADGE_H / 2.0, BADGE_COLOR);
-        p.text(n, r, &st);
+        if n.is_empty() {
+            // Something new that can't be counted: a dot.
+            let r = RectF { x: icon.x + icon.w + BADGE_OVER - BADGE_DOT, y: icon.y - BADGE_OVER, w: BADGE_DOT, h: BADGE_DOT };
+            p.round_rect(r, BADGE_DOT / 2.0, BADGE_COLOR);
+        } else {
+            let r = badge_rect(icon, p.text_width(n, &st));
+            p.round_rect(r, BADGE_H / 2.0, BADGE_COLOR);
+            p.text(n, r, &st);
+        }
     }
     if t.running {
         let c = if t.active { accent } else { theme.subtext };

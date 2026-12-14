@@ -85,6 +85,14 @@ pub fn label(n: usize) -> Option<String> {
     }
 }
 
+/// What an app's button carries: its number, or a plain dot (no text) when
+/// one of its windows asks for attention and nothing can be counted (Teams:
+/// its number goes to the taskbar's overlay icon and it leaves nothing in
+/// Windows' notification centre, but its window does flash).
+pub fn mark(n: usize, flashing: bool) -> Option<String> {
+    label(n).or_else(|| flashing.then(String::new))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,6 +121,14 @@ mod tests {
         assert_eq!(label(0), None);
         assert_eq!(label(7).as_deref(), Some("7"));
         assert_eq!(label(250).as_deref(), Some("99+"));
+    }
+
+    #[test]
+    fn a_flashing_app_with_nothing_counted_gets_a_dot() {
+        assert_eq!(mark(0, false), None);
+        assert_eq!(mark(0, true).as_deref(), Some(""));
+        assert_eq!(mark(3, true).as_deref(), Some("3"));
+        assert_eq!(mark(3, false).as_deref(), Some("3"));
     }
 
     #[test]
