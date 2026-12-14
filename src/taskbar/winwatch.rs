@@ -7,7 +7,7 @@ use std::cell::Cell;
 
 use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HWND, LPARAM, PROPERTYKEY, WPARAM};
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
@@ -171,24 +171,6 @@ pub fn activate(h: isize) {
         if !SetForegroundWindow(hwnd).as_bool() {
             SwitchToThisWindow(hwnd, true);
         }
-    }
-}
-
-/// Makes `h` the foreground window and says whether Windows let it. With
-/// `attach`, first joins the input of the foreground window's thread, the
-/// classic way past the foreground lock.
-pub fn take_foreground(h: isize, attach: bool) -> bool {
-    let hwnd = HWND(h as *mut _);
-    unsafe {
-        let front = GetForegroundWindow();
-        let theirs = if front.is_invalid() { 0 } else { GetWindowThreadProcessId(front, None) };
-        let ours = GetCurrentThreadId();
-        let joined = attach && theirs != 0 && theirs != ours && AttachThreadInput(ours, theirs, true).as_bool();
-        let ok = SetForegroundWindow(hwnd).as_bool();
-        if joined {
-            let _ = AttachThreadInput(ours, theirs, false);
-        }
-        ok
     }
 }
 

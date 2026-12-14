@@ -67,6 +67,13 @@ impl Host {
     }
 
     fn open_peek(&mut self, i: usize, key: String, windows: Vec<isize>, anchor: RectI) -> bool {
+        // Under Start they would not be seen (see `tuck::shell_covers`).
+        if super::tuck::shell_covers() {
+            super::tuck::trace("previews: Start in front, not opened");
+            self.close_peek();
+            return false;
+        }
+        super::tuck::trace(&format!("previews open; Start in front={}", super::tuck::shell_in_front()));
         let mon = self.bars[i].monitor.clone();
         let vertical = self.side.is_vertical();
         let room = if vertical { mon.rect.height() } else { mon.rect.width() } as f32 / mon.scale;
@@ -75,7 +82,6 @@ impl Host {
             return false;
         }
         self.tip.hide();
-        super::tuck::trace(&format!("previews open; Start in front={}", super::tuck::shell_in_front()));
         let of = PeekOf { key: &key, bar: i, anchor, monitor: &mon, side: self.side, windows, pops: self.peek.is_none() };
         match Peek::open(&self.dev, &self.theme, of) {
             Ok(p) => {

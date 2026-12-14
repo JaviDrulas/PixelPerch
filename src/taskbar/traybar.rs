@@ -306,7 +306,7 @@ impl Host {
         }
         // Over Start (a band above every topmost window) the previews and the
         // tip would open under it; the click closes Start and opens them.
-        if super::tuck::shell_in_front() {
+        if super::tuck::shell_covers() {
             super::tuck::trace("hover: Start in front, no previews");
             return;
         }

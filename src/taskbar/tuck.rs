@@ -3,11 +3,13 @@
 //! out over a window.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetCursorPos, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE, GetSystemMetrics, GetWindowLongW, GetWindowRect, IsIconic, IsWindowArranged, IsWindowVisible, IsZoomed, KillTimer, SM_CXSCREEN,
+    EnumWindows, GWL_STYLE, GetCursorPos, GetSystemMetrics, GetWindowLongW, GetWindowRect, IsIconic, IsWindowArranged, IsWindowVisible, IsZoomed, KillTimer, SM_CXSCREEN,
     SM_CYSCREEN, SetTimer, WS_CAPTION, WS_THICKFRAME,
 };
 use windows::core::BOOL;
@@ -74,22 +76,30 @@ fn shell_screen() -> Option<String> {
 /// Closes the Start menu, search or notification centre if one is in front.
 /// They sit in a band above every topmost window, so the previews and menus
 /// the click is about to open would land under them; and the dock never takes
-/// the focus, so they don't notice the click and stay. Taking the foreground
-/// (Windows allows it: the dock just got the click) makes them close.
-pub(super) fn dismiss_shell(dock: HWND) {
+/// the focus, so they don't notice the click and stay. Windows refuses
+/// SetForegroundWindow over them (tried 13/12, also with AttachThreadInput),
+/// so they get the Esc key, which they take as "close": it goes to the front
+/// window, and it is only sent when that window is one of them.
+pub(super) fn dismiss_shell() {
     let Some(front) = winwatch::foreground() else { return };
     let class = winwatch::class_of(HWND(front as *mut _));
     if class != "Windows.UI.Core.CoreWindow" {
         trace(&format!("click: front is {class}, nothing to close"));
         return;
     }
-    let ex = unsafe { GetWindowLongPtrW(dock, GWL_EXSTYLE) } as u32;
-    let first = winwatch::take_foreground(dock.0 as isize, false);
-    let after = winwatch::foreground().map(|h| winwatch::class_of(HWND(h as *mut _))).unwrap_or_default();
-    trace(&format!(
-        "click: Start still in front (noactivate={}); SetForegroundWindow={first}; front now {after}",
-        ex & WS_EX_NOACTIVATE.0 != 0
-    ));
+    let key = |flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_ESCAPE, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+    };
+    let sent = unsafe { SendInput(&[key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32) };
+    DISMISSED_AT.store(now_ms(), Ordering::Relaxed);
+    trace(&format!("click: Start in front, Esc sent ({sent} keys)"));
+}
+
+static DISMISSED_AT: AtomicU64 = AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 /// Whether the Start menu, search or notification centre is the front window.
@@ -97,15 +107,11 @@ pub(super) fn shell_in_front() -> bool {
     winwatch::foreground().is_some_and(|h| winwatch::class_of(HWND(h as *mut _)) == "Windows.UI.Core.CoreWindow")
 }
 
-/// Drops the dock's "never activate" style while Start is in front and puts
-/// it back after, so that only then a click activates the dock (and closes
-/// Start). Runs on every hit test, which comes before the click itself.
-pub(super) fn sync_activatable(dock: HWND) {
-    let ex = unsafe { GetWindowLongPtrW(dock, GWL_EXSTYLE) };
-    let want = if shell_in_front() { ex & !(WS_EX_NOACTIVATE.0 as isize) } else { ex | WS_EX_NOACTIVATE.0 as isize };
-    if want != ex {
-        unsafe { SetWindowLongPtrW(dock, GWL_EXSTYLE, want) };
-    }
+/// Whether previews or menus opened now would land under Start: it is in
+/// front and no click just told it to close (it fades out for a moment, and
+/// what the click opens shows as it goes).
+pub(super) fn shell_covers() -> bool {
+    shell_in_front() && now_ms().saturating_sub(DISMISSED_AT.load(Ordering::Relaxed)) > 1500
 }
 
 /// TEMPORARY (13/12): what a click with Start open does, to %TEMP%\pixelperch-shell.log,
