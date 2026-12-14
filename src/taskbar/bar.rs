@@ -277,7 +277,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         super::tuck::sync_activatable(hwnd);
     }
     if msg == WM_MOUSEACTIVATE {
-        return LRESULT(if super::tuck::shell_in_front() { MA_ACTIVATE } else { MA_NOACTIVATE } as isize);
+        let shell = super::tuck::shell_in_front();
+        if shell {
+            super::tuck::trace("mouse activate: Start in front, the dock activates");
+        }
+        return LRESULT(if shell { MA_ACTIVATE } else { MA_NOACTIVATE } as isize);
     }
     if let Some(r) = super::route(hwnd, msg, wp, lp) {
         return r;

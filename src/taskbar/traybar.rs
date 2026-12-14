@@ -304,6 +304,12 @@ impl Host {
         if self.flyout.is_some() || self.press.is_some() {
             return;
         }
+        // Over Start (a band above every topmost window) the previews and the
+        // tip would open under it; the click closes Start and opens them.
+        if super::tuck::shell_in_front() {
+            super::tuck::trace("hover: Start in front, no previews");
+            return;
+        }
         if let BarHit::Task(g) = part
             && self.show_peek(i, g)
         {

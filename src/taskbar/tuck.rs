@@ -110,7 +110,7 @@ pub(super) fn sync_activatable(dock: HWND) {
 
 /// TEMPORARY (13/12): what a click with Start open does, to %TEMP%\pixelperch-shell.log,
 /// while the fix is tried by hand. Remove once it works.
-fn trace(msg: &str) {
+pub(super) fn trace(msg: &str) {
     use std::io::Write;
     log::debug(msg);
     let path = std::env::temp_dir().join("pixelperch-shell.log");

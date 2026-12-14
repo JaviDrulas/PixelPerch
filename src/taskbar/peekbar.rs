@@ -75,6 +75,7 @@ impl Host {
             return false;
         }
         self.tip.hide();
+        super::tuck::trace(&format!("previews open; Start in front={}", super::tuck::shell_in_front()));
         let of = PeekOf { key: &key, bar: i, anchor, monitor: &mon, side: self.side, windows, pops: self.peek.is_none() };
         match Peek::open(&self.dev, &self.theme, of) {
             Ok(p) => {
