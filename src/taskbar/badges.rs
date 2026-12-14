@@ -41,10 +41,12 @@ impl Badges {
     /// else its notifications not seen yet.
     pub fn count(&self, app_ids: &[String]) -> usize {
         let fams = families(app_ids);
-        if let Some(n) = self.apps.iter().filter(|(a, _)| is_of(a, app_ids, &fams)).map(|(_, n)| *n).max() {
-            return n;
-        }
-        self.items.iter().filter(|(id, a)| !self.seen.contains(id) && is_of(a, app_ids, &fams)).count()
+        // Teams leaves its number at 0 (its real count goes to the taskbar's
+        // overlay icon, which can't be read), so a 0 must not hide the
+        // notifications not yet seen: the bigger of the two counts.
+        let own = self.apps.iter().filter(|(a, _)| is_of(a, app_ids, &fams)).map(|(_, n)| *n).max().unwrap_or(0);
+        let unseen = self.items.iter().filter(|(id, a)| !self.seen.contains(id) && is_of(a, app_ids, &fams)).count();
+        own.max(unseen)
     }
 }
 
@@ -114,12 +116,14 @@ mod tests {
     }
 
     #[test]
-    fn an_app_number_wins_over_its_notifications() {
+    fn the_bigger_of_app_number_and_notifications_wins() {
         let mut b = Badges::default();
         b.update(&[note(1, "Teams!App"), note(2, "teams!app"), note(3, "Mail")]);
         b.set_apps(HashMap::from([("teams!app".to_string(), 7), ("xbox!app".to_string(), 0)]));
         assert_eq!(b.count(&["teams!app".into()]), 7);
         assert_eq!(b.count(&["xbox!app".into()]), 0);
+        b.set_apps(HashMap::from([("teams!app".to_string(), 0)]));
+        assert_eq!(b.count(&["teams!app".into()]), 2);
         assert_eq!(b.count(&["mail".into()]), 1);
     }
 
