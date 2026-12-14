@@ -12,8 +12,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Once;
 use std::time::{Duration, SystemTime};
 
+use windows::Win32::Foundation::{HWND, LPARAM};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
-use windows::core::{s, w};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, TreeScope_Descendants, UIA_ControlTypePropertyId, UIA_TreeItemControlTypeId};
+use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId};
+use windows::core::{BOOL, s, w};
 
 use crate::events::{AppEvent, EventSender};
 use crate::log;
@@ -47,24 +52,120 @@ fn watch(tx: EventSender) {
     };
     let copy = std::env::temp_dir().join("pixelperch-wpn");
     let mut last: Option<(Option<SystemTime>, Option<SystemTime>)> = None;
+    let mut db: HashMap<String, usize> = HashMap::new();
+    let mut teams = Teams::new();
     let mut sent: Option<HashMap<String, usize>> = None;
     loop {
         let stamp = (modified(&dir.join("wpndatabase.db")), modified(&dir.join("wpndatabase.db-wal")));
         if last != Some(stamp) {
             last = Some(stamp);
             match read(&sql, &dir, &copy) {
-                Ok(now) if sent.as_ref() != Some(&now) => {
-                    let shown: Vec<String> = now.iter().filter(|(_, n)| **n > 0).map(|(a, n)| format!("{a}={n}")).collect();
-                    log::debug(&format!("taskbar: app badges: {}", shown.join(", ")));
-                    tx.send(AppEvent::AppBadges(now.clone()));
-                    sent = Some(now);
-                }
-                Ok(_) => {}
+                Ok(now) => db = now,
                 Err(e) => log::debug(&format!("taskbar: app badges: {e}")),
             }
         }
+        // The dock takes one map: the database's numbers plus Teams' own.
+        let mut now = db.clone();
+        if let Some(n) = teams.unread() {
+            now.insert(TEAMS_KEY.to_string(), n);
+        }
+        if sent.as_ref() != Some(&now) {
+            // Only app ids and numbers: never a chat's name.
+            let shown: Vec<String> = now.iter().filter(|(_, n)| **n > 0).map(|(a, n)| format!("{a}={n}")).collect();
+            log::debug(&format!("taskbar: app badges: {}", shown.join(", ")));
+            tx.send(AppEvent::AppBadges(now.clone()));
+            sent = Some(now);
+        }
         std::thread::sleep(POLL);
     }
+}
+
+/// The new Teams always writes 0 as its badge and draws its real number as an
+/// overlay icon, which only Explorer sees. Its window says which chats are
+/// unread, though: each is a tree item named "Unread message Chat ..."
+/// ("Mensaje sin leer Chat ..." in Spanish), read here through UI Automation.
+const TEAMS_EXE: &str = "ms-teams.exe";
+/// Its own entry in Teams' package, so it matches the Teams button and the
+/// larger of it and the database's 0 wins.
+const TEAMS_KEY: &str = "msteams_8wekyb3d8bbwe!unreadchats";
+const UNREAD_PREFIXES: [&str; 2] = ["unread message", "mensaje sin leer"];
+
+/// A chat-list item that Teams marks as unread.
+fn is_unread_chat(name: &str) -> bool {
+    let name = name.trim_start().to_lowercase();
+    UNREAD_PREFIXES.iter().any(|p| name.starts_with(p))
+}
+
+struct Teams {
+    uia: Option<IUIAutomation>,
+    last: Option<usize>,
+}
+
+impl Teams {
+    fn new() -> Teams {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        let uia: Option<IUIAutomation> = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }.ok();
+        if uia.is_none() {
+            log::debug("taskbar: no UI Automation, no Teams number");
+        }
+        Teams { uia, last: None }
+    }
+
+    /// Unread chats in Teams' windows; none while Teams has no window.
+    fn unread(&mut self) -> Option<usize> {
+        let uia = self.uia.as_ref()?;
+        let windows = teams_windows();
+        if windows.is_empty() {
+            self.last = None;
+            return None;
+        }
+        let tree_item = VARIANT::from(UIA_TreeItemControlTypeId.0);
+        let cond = unsafe { uia.CreatePropertyCondition(UIA_ControlTypePropertyId, &tree_item) }.ok()?;
+        let mut any = false;
+        let mut n = 0;
+        for h in windows {
+            let Ok(el) = (unsafe { uia.ElementFromHandle(h) }) else { continue };
+            let Ok(items) = (unsafe { el.FindAll(TreeScope_Descendants, &cond) }) else { continue };
+            let len = unsafe { items.Length() }.unwrap_or(0);
+            any |= len > 0;
+            for i in 0..len {
+                if let Ok(name) = unsafe { items.GetElement(i).and_then(|e| e.CurrentName()) } {
+                    n += usize::from(is_unread_chat(&String::from_utf16_lossy(&name)));
+                }
+            }
+        }
+        // Chromium builds a window's tree only once someone asks: an empty
+        // answer (or a hidden window) says nothing, so the last number stays.
+        if any {
+            self.last = Some(n);
+        }
+        self.last
+    }
+}
+
+/// Top-level windows of Teams' program with "Teams" in their title.
+fn teams_windows() -> Vec<HWND> {
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+        let out = unsafe { &mut *(l.0 as *mut Vec<HWND>) };
+        let mut buf = [0u16; 256];
+        let len = unsafe { GetWindowTextW(h, &mut buf) }.max(0) as usize;
+        if String::from_utf16_lossy(&buf[..len]).contains("Teams") {
+            let mut pid = 0u32;
+            unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+            let exe = crate::taskmgr::sys::exe_path(pid).unwrap_or_default().to_lowercase();
+            if exe.ends_with(&format!("\\{TEAMS_EXE}")) {
+                out.push(h);
+            }
+        }
+        BOOL(1)
+    }
+    let mut out: Vec<HWND> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut out as *mut Vec<HWND> as isize));
+    }
+    out
 }
 
 fn modified(p: &Path) -> Option<SystemTime> {
@@ -219,6 +320,30 @@ mod tests {
         assert_eq!(got.get("msteams_8wekyb3d8bbwe!msteams"), Some(&1));
         assert_eq!(got.get("xbox!app"), Some(&4));
         assert_eq!(got.get("mail!app"), Some(&0));
+    }
+
+    #[test]
+    fn unread_chats_are_known_in_english_and_spanish() {
+        assert!(is_unread_chat("Mensaje sin leer Chat Ana"));
+        assert!(is_unread_chat("Unread message Chat de grupo Madrid!"));
+        assert!(is_unread_chat("  mensaje SIN LEER chat"));
+        assert!(!is_unread_chat("Chat Ana"));
+        assert!(!is_unread_chat("Equipos y canales No leído"));
+    }
+
+    #[test]
+    fn the_teams_number_matches_the_teams_button() {
+        assert_eq!(crate::taskbar::badges::package_family(TEAMS_KEY).as_deref(), Some("msteams_8wekyb3d8bbwe"));
+    }
+
+    /// Unread chats in this PC's Teams (run by hand with --ignored).
+    #[test]
+    #[ignore]
+    fn reads_teams_here() {
+        let mut t = Teams::new();
+        let first = t.unread();
+        std::thread::sleep(Duration::from_secs(2));
+        println!("{first:?} then {:?}", t.unread());
     }
 
     /// Reads this PC's real database (run by hand with --ignored).
