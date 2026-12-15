@@ -4,7 +4,9 @@
 //! changes and reports `AppEvent::AppBadges`.
 //!
 //! Apps outside the Store (Telegram...) draw their number with an overlay
-//! icon instead, which only Explorer gets to see.
+//! icon instead, which only Explorer gets to see. A few are read some other
+//! way: Teams' unread chats through UI Automation, and rusty-teams (a Teams
+//! client patched to say "(3) ..." in its title) through its window's title.
 
 use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_int, c_void};
@@ -17,7 +19,7 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, Co
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, TreeScope_Descendants, UIA_ControlTypePropertyId, UIA_TreeItemControlTypeId};
-use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId};
+use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible};
 use windows::core::{BOOL, s, w};
 
 use crate::events::{AppEvent, EventSender};
@@ -69,6 +71,7 @@ fn watch(tx: EventSender) {
         if let Some(n) = teams.unread() {
             now.insert(TEAMS_KEY.to_string(), n);
         }
+        now.extend(title_numbers());
         if sent.as_ref() != Some(&now) {
             // Only app ids and numbers: never a chat's name.
             let shown: Vec<String> = now.iter().filter(|(_, n)| **n > 0).map(|(a, n)| format!("{a}={n}")).collect();
@@ -143,6 +146,52 @@ impl Teams {
         }
         self.last
     }
+}
+
+/// Programs whose title number is read: any ".exe" with "teams" in its name
+/// but Microsoft's (that one has its own reader above). Browsers stay out on
+/// purpose: a "(1)" in a tab's title isn't the browser's unread count.
+fn reads_title(exe: &str) -> bool {
+    let name = exe.rsplit('\\').next().unwrap_or(exe);
+    name.ends_with(".exe") && name.contains("teams") && name != TEAMS_EXE
+}
+
+/// The number a title starts with: "(3) rusty-teams" says 3, "(9+) ..." 9.
+fn title_number(title: &str) -> Option<usize> {
+    let rest = title.trim_start().strip_prefix('(')?;
+    let (inside, _) = rest.split_once(')')?;
+    let digits = inside.strip_suffix('+').unwrap_or(inside);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// The title numbers of visible windows, keyed by their program's path (lower
+/// case), which is one of the ids of its dock button. A window without a
+/// number says 0, so the dock's number goes away when it's read.
+fn title_numbers() -> HashMap<String, usize> {
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+        let out = unsafe { &mut *(l.0 as *mut HashMap<String, usize>) };
+        if unsafe { IsWindowVisible(h) }.as_bool() {
+            let mut pid = 0u32;
+            unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+            let exe = crate::taskmgr::sys::exe_path(pid).unwrap_or_default().to_lowercase();
+            if reads_title(&exe) {
+                let mut buf = [0u16; 256];
+                let len = unsafe { GetWindowTextW(h, &mut buf) }.max(0) as usize;
+                let n = title_number(&String::from_utf16_lossy(&buf[..len])).unwrap_or(0);
+                let e = out.entry(exe).or_insert(0);
+                *e = (*e).max(n);
+            }
+        }
+        BOOL(1)
+    }
+    let mut out: HashMap<String, usize> = HashMap::new();
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut out as *mut HashMap<String, usize> as isize));
+    }
+    out
 }
 
 /// Top-level windows of Teams' program with "Teams" in their title.
@@ -332,6 +381,26 @@ mod tests {
     }
 
     #[test]
+    fn a_title_says_its_number() {
+        assert_eq!(title_number("(3) rusty-teams"), Some(3));
+        assert_eq!(title_number("  (12) Chat"), Some(12));
+        assert_eq!(title_number("(9+) rusty-teams"), Some(9));
+        assert_eq!(title_number("rusty-teams"), None);
+        assert_eq!(title_number("(beta) rusty-teams"), None);
+        assert_eq!(title_number("() x"), None);
+        assert_eq!(title_number("rusty-teams (3)"), None);
+    }
+
+    #[test]
+    fn only_teams_programs_have_their_title_read() {
+        assert!(reads_title(r"c:\users\x\apps\rusty-teams.exe"));
+        assert!(reads_title(r"c:\tools\rusty_teams.exe"));
+        assert!(!reads_title(r"c:\program files\windowsapps\msteams_1_x64__8wekyb3d8bbwe\ms-teams.exe"));
+        assert!(!reads_title(r"c:\program files\google\chrome\application\chrome.exe"));
+        assert!(!reads_title(r"c:\teams\notes.txt"));
+    }
+
+    #[test]
     fn the_teams_number_matches_the_teams_button() {
         assert_eq!(crate::taskbar::badges::package_family(TEAMS_KEY).as_deref(), Some("msteams_8wekyb3d8bbwe"));
     }
@@ -344,6 +413,13 @@ mod tests {
         let first = t.unread();
         std::thread::sleep(Duration::from_secs(2));
         println!("{first:?} then {:?}", t.unread());
+    }
+
+    /// Title numbers of this PC's windows (run by hand with --ignored).
+    #[test]
+    #[ignore]
+    fn reads_titles_here() {
+        println!("{:?}", title_numbers());
     }
 
     /// Reads this PC's real database (run by hand with --ignored).
