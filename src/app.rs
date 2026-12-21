@@ -36,7 +36,7 @@ use crate::popups::volume_keys::{self, VolumeKeys};
 use crate::setup::identity::Outcome;
 use crate::popups::{self as popup, PopupKind, PopupQueue};
 use crate::preview::{Preview, Signal};
-use crate::presence::{HoverDwell, Presence, hover_zone, presence, rest_size};
+use crate::presence::{HoverDwell, Presence, hover_zone, needs_poll, presence, rest_size};
 use crate::render::device::RenderDevice;
 use crate::render::island::IslandVisual;
 use crate::claude::panel::ClaudeAction;
@@ -1396,10 +1396,15 @@ impl App {
         unsafe {
             let _ = ShowWindow(self.hwnd(), if show { SW_SHOWNOACTIVATE } else { SW_HIDE });
         }
-        self.set_polling(show);
+        self.update_polling();
         for p in self.panels.iter_mut() {
             p.on_visibility(show);
         }
+    }
+
+    fn update_polling(&mut self) {
+        let follows = self.cfg.current.general.follow == FollowMode::Follow;
+        self.set_polling(needs_poll(self.paused, self.presence, follows, self.monitor_count));
     }
 
     fn set_polling(&mut self, on: bool) {
@@ -1425,6 +1430,8 @@ impl App {
             log::debug(&format!("place failed: {e}"));
         }
         self.redraw();
+        // A screen more or less, or another follow mode, can change it.
+        self.update_polling();
     }
 
     /// Dragged files go to the tabs there are.
@@ -1484,6 +1491,12 @@ impl App {
         if self.dragging.is_some() || self.tab_drag.is_some() || self.pressed_in || self.picker.is_some() {
             return;
         }
+        // Hidden by a fullscreen app: only look whether the pointer went to
+        // another screen, where the island may show again.
+        if self.presence == Presence::Hidden {
+            self.follow_pointer();
+            return;
+        }
         let inside = self.hot_zone().contains(pt.x, pt.y);
         let now = unsafe { GetTickCount64() };
         let delay = self.cfg.current.island.hover_delay_ms;
@@ -1517,8 +1530,16 @@ impl App {
         if !self.waiting.is_empty() {
             self.show_waiting();
         }
+        if !inside {
+            self.follow_pointer();
+        }
+    }
+
+    /// Moves the closed island to the screen the pointer went to, and looks
+    /// there whether a fullscreen app hides it.
+    fn follow_pointer(&mut self) {
         let follow = self.cfg.current.general.follow == FollowMode::Follow;
-        if follow && self.monitor_count > 1 && !inside {
+        if follow && self.monitor_count > 1 {
             if let Some(m) = monitors::cursor_monitor() {
                 if m.id != self.monitor.id {
                     self.refresh_monitor();

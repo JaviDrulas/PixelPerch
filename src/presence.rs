@@ -24,6 +24,14 @@ pub fn presence(fullscreen: bool, maximized: bool, cfg: &IslandCfg) -> Presence 
     Presence::Normal
 }
 
+/// Whether the cursor poll runs. Normally only while the island shows; but
+/// when it follows the pointer over several screens and a fullscreen app
+/// hides it, the poll must go on, or it never sees the pointer reach a free
+/// screen and stays hidden.
+pub fn needs_poll(paused: bool, presence: Presence, follows_pointer: bool, screens: usize) -> bool {
+    !paused && (presence != Presence::Hidden || (follows_pointer && screens > 1))
+}
+
 /// The size the island takes while closed; `live` is whether something
 /// (music) is going on, and `music_line` keeps the thin line through it.
 /// `dots` is whether a Claude session has a dot to show: those need the pill.
@@ -98,6 +106,38 @@ mod tests {
     fn fullscreen_without_hide_falls_back_to_dodge() {
         assert_eq!(presence(true, false, &cfg(false, Dodge::Slim)), Presence::Slim);
         assert_eq!(presence(true, false, &cfg(false, Dodge::Off)), Presence::Normal);
+    }
+
+    #[test]
+    fn hidden_by_fullscreen_it_still_watches_the_pointer_when_following_it() {
+        assert!(needs_poll(false, Presence::Hidden, true, 2));
+        assert!(!needs_poll(false, Presence::Hidden, true, 1));
+        assert!(!needs_poll(false, Presence::Hidden, false, 2));
+        assert!(!needs_poll(true, Presence::Hidden, true, 2));
+        assert!(!needs_poll(true, Presence::Normal, true, 2));
+        assert!(needs_poll(false, Presence::Slim, false, 1));
+    }
+
+    #[test]
+    fn each_screen_decides_for_itself_where_the_pointer_is() {
+        use crate::config::FollowMode;
+        use crate::monitors::{MonitorInfo, pick_monitor};
+        let screen = |id: &str, left, primary| MonitorInfo {
+            id: id.into(),
+            rect: RectI { left, top: 0, right: left + 1920, bottom: 1080 },
+            scale: 1.0,
+            primary,
+        };
+        let screens = [screen("1", 0, true), screen("2", 1920, false)];
+        // A game fills screen 2 only.
+        let fullscreen = |id: &str| id == "2";
+        let c = cfg(true, Dodge::Slim);
+        let at = |pointer: &str| {
+            let m = pick_monitor(FollowMode::Follow, None, Some(pointer), &screens).unwrap();
+            (m.id.clone(), presence(fullscreen(&m.id), false, &c))
+        };
+        assert_eq!(at("2"), ("2".into(), Presence::Hidden));
+        assert_eq!(at("1"), ("1".into(), Presence::Normal));
     }
 
     #[test]
