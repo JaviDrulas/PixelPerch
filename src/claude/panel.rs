@@ -1,5 +1,5 @@
-//! The Claude tab: a field to write an order for Clotch, and a row for each
-//! session it knows. A click opens the session in Clotch.
+//! The Claude tab: a field to write an order for Alfred, and a row for each
+//! session it knows. A click opens the session in Alfred.
 
 use windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY;
 
@@ -52,7 +52,7 @@ pub struct ClaudePanel {
     /// None only for pictures and tests.
     reader: Option<Reader>,
     sessions: Vec<Session>,
-    /// Clotch didn't answer.
+    /// Alfred didn't answer.
     gone: bool,
     /// The first list came: from now on a session that starts waiting is news.
     primed: bool,
@@ -62,11 +62,11 @@ pub struct ClaudePanel {
     text: TextBox,
     model: Model,
     quick: bool,
-    /// The projects Clotch can start a session in.
+    /// The projects Alfred can start a session in.
     projects: Vec<String>,
-    /// An order is on its way to Clotch.
+    /// An order is on its way to Alfred.
     sending: bool,
-    /// What Clotch said to the last one, and whether it took it.
+    /// What Alfred said to the last one, and whether it took it.
     said: Option<(String, bool)>,
 }
 
@@ -86,10 +86,10 @@ fn state_text(s: &Session) -> &'static str {
     }
 }
 
-/// The link that opens a session in Clotch. One that is still starting has
+/// The link that opens a session in Alfred. One that is still starting has
 /// no window there yet.
 fn link(s: &Session) -> Option<String> {
-    (!s.id.starts_with("launch:")).then(|| format!("clotch://sesion/{}", s.id))
+    (!s.id.starts_with("launch:")).then(|| format!("alfred://sesion/{}", s.id))
 }
 
 /// The sessions that wait for the user now and didn't before.
@@ -162,7 +162,7 @@ impl ClaudePanel {
         }
     }
 
-    /// Hands the order to Clotch; its answer comes back as news.
+    /// Hands the order to Alfred; its answer comes back as news.
     fn send(&mut self, ctx: &Ctx) {
         let text = self.text.text().trim();
         if text.is_empty() || self.sending {
@@ -176,11 +176,11 @@ impl ClaudePanel {
         });
     }
 
-    /// Clotch answered the order; whether the island is done with it.
+    /// Alfred answered the order; whether the island is done with it.
     fn answered(&mut self, got: &Option<Reply>) -> bool {
         self.sending = false;
         let Some(r) = got else {
-            self.said = Some((tr("Clotch didn't take the order").into(), false));
+            self.said = Some((tr("Alfred didn't take the order").into(), false));
             return false;
         };
         if r.ok || r.window {
@@ -236,7 +236,7 @@ impl ClaudePanel {
 
     fn draw_empty(&self, p: &mut Painter, r: RectF) {
         let theme = p.theme.clone();
-        let (title, about) = if self.gone { (tr("Clotch isn't running"), tr("Start Clotch to see your Claude sessions here.")) } else { (tr("No sessions"), tr("Type an order above.")) };
+        let (title, about) = if self.gone { (tr("Alfred isn't running"), tr("Start Alfred to see your Claude sessions here.")) } else { (tr("No sessions"), tr("Type an order above.")) };
         let mid = r.y + r.h / 2.0;
         let st = TextStyle { size: 13.5, weight: 600, color: theme.text, align: Align::Center, ..TextStyle::default() };
         p.icon(GLYPH_CHAT, RectF { y: mid - 44.0, h: 30.0, ..r }, 24.0, theme.subtext);
@@ -363,7 +363,7 @@ impl Panel for ClaudePanel {
             News::Projects(p) => self.projects = p.clone(),
             News::Order(got) => {
                 if self.answered(got) {
-                    // Clotch goes on in its own window, which takes the keyboard.
+                    // Alfred goes on in its own window, which takes the keyboard.
                     self.text.keys.let_go();
                     ctx.tx.send(AppEvent::CloseIsland);
                 }
@@ -493,12 +493,12 @@ mod tests {
         assert!(!c.answered(&Some(Reply { ok: false, message: "No such project".into(), window: false })));
         assert_eq!((c.text.text(), c.sending), ("shop: fix it", false));
         assert_eq!(c.said, Some(("No such project".into(), false)));
-        assert!(!c.answered(&None), "Clotch is older, or gone");
+        assert!(!c.answered(&None), "Alfred is older, or gone");
         assert_eq!(c.text.text(), "shop: fix it");
         assert!(!c.answered(&Some(Reply { ok: true, message: "Started".into(), window: false })));
         assert_eq!((c.text.text(), c.said.clone()), ("", Some(("Started".into(), true))));
         c.text.set("something odd");
-        assert!(c.answered(&Some(Reply { ok: false, message: "x".into(), window: true })), "Clotch's window goes on");
+        assert!(c.answered(&Some(Reply { ok: false, message: "x".into(), window: true })), "Alfred's window goes on");
         assert_eq!((c.text.text(), c.said.clone()), ("", None));
     }
 
@@ -522,7 +522,7 @@ mod tests {
     #[test]
     fn a_session_still_starting_has_no_link() {
         let mut s = one("x", "#112233", State::Working, false, "");
-        assert_eq!(link(&s).as_deref(), Some("clotch://sesion/id-x"));
+        assert_eq!(link(&s).as_deref(), Some("alfred://sesion/id-x"));
         s.id = "launch:abc".into();
         assert_eq!(link(&s), None);
     }
@@ -540,7 +540,7 @@ mod tests {
         });
     }
 
-    /// Its other looks: without Clotch, and without sessions.
+    /// Its other looks: without Alfred, and without sessions.
     #[test]
     #[ignore = "pictures to look at"]
     fn look_claude() {

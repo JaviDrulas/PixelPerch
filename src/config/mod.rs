@@ -642,11 +642,11 @@ impl Default for ScreenshotsCfg {
     }
 }
 
-/// Claude sessions, as Clotch tells them on this PC.
+/// Claude sessions, as Alfred tells them on this PC.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ClaudeCfg {
-    /// Clotch's port on 127.0.0.1.
+    /// Alfred's port on 127.0.0.1.
     pub port: u16,
     /// A popup when a session starts waiting for an answer.
     pub popup: bool,

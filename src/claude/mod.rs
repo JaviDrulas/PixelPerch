@@ -1,4 +1,4 @@
-//! Claude Code sessions, as Clotch (another app on this PC) tells them: a
+//! Claude Code sessions, as Alfred (another app on this PC) tells them: a
 //! dot for each on the closed island, and a tab that lists them.
 
 pub mod client;
@@ -50,13 +50,13 @@ impl Model {
     }
 }
 
-/// What Clotch said to an order.
+/// What Alfred said to an order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reply {
     pub ok: bool,
-    /// For the user, in Clotch's words.
+    /// For the user, in Alfred's words.
     pub message: String,
-    /// Clotch opened its own window to go on there.
+    /// Alfred opened its own window to go on there.
     pub window: bool,
 }
 
@@ -65,29 +65,29 @@ pub enum News {
     Sessions(Vec<Session>),
     /// The projects an order can be for.
     Projects(Vec<String>),
-    /// Clotch's key was pressed: the order field wants the keyboard.
+    /// Alfred's key was pressed: the order field wants the keyboard.
     Focus,
-    /// The answer to an order; None when Clotch didn't take it.
+    /// The answer to an order; None when Alfred didn't take it.
     Order(Option<Reply>),
-    /// Clotch isn't there (any more).
+    /// Alfred isn't there (any more).
     Gone,
 }
 
-/// Clotch's whole answer about its state.
+/// Alfred's whole answer about its state.
 #[derive(Debug, PartialEq)]
 pub struct Answer {
     pub version: u64,
     pub sessions: Vec<Session>,
     pub projects: Vec<String>,
-    /// Goes up each time Clotch's key asks for the order field.
+    /// Goes up each time Alfred's key asks for the order field.
     pub focus: u64,
 }
 
 /// The colour of a session whose own is missing or wrong.
 const GREY: Rgba = Rgba(0x9A, 0x9A, 0xA0, 0xFF);
 
-/// Clotch's answer: its version and the sessions, in its order. Sessions
-/// without an id or a known state are left out. An older Clotch says nothing
+/// Alfred's answer: its version and the sessions, in its order. Sessions
+/// without an id or a known state are left out. An older Alfred says nothing
 /// of projects or its key.
 pub fn parse(v: &serde_json::Value) -> Option<Answer> {
     let version = v.get("version")?.as_u64()?;
@@ -106,7 +106,7 @@ pub fn order_body(text: &str, model: Model, quick: bool) -> serde_json::Value {
     body
 }
 
-/// Clotch's answer to an order.
+/// Alfred's answer to an order.
 pub fn reply(v: &serde_json::Value) -> Option<Reply> {
     let flag = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
     Some(Reply { ok: v.get("ok")?.as_bool()?, message: v.get("message").and_then(|m| m.as_str()).unwrap_or_default().into(), window: flag("window") })
@@ -212,7 +212,7 @@ pub fn draw_dots(p: &mut Painter, right: f32, h: f32, dots: &[Dot]) {
 }
 
 /// Where the closed island sits on the screen, in pixels, and how round it
-/// is closed and open. Clotch is told, so its order box can grow out of the
+/// is closed and open. Alfred is told, so its order box can grow out of the
 /// island the way the open island does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Spot {
@@ -227,13 +227,13 @@ pub struct Spot {
 }
 
 impl Spot {
-    /// As Clotch reads it in the question.
+    /// As Alfred reads it in the question.
     pub fn query(&self) -> String {
         format!("isla={},{},{},{},{},{},{}", self.x, self.y, self.w, self.h, self.radius, self.open_radius, u8::from(self.hangs))
     }
 }
 
-/// Written by the window's thread, read by the one that asks Clotch.
+/// Written by the window's thread, read by the one that asks Alfred.
 static SPOT: std::sync::Mutex<Option<Spot>> = std::sync::Mutex::new(None);
 
 pub fn set_spot(s: Spot) {
@@ -246,7 +246,7 @@ pub fn spot() -> Option<Spot> {
     SPOT.lock().ok().and_then(|s| *s)
 }
 
-/// The island's colours right now. Clotch is told, so its windows wear the
+/// The island's colours right now. Alfred is told, so its windows wear the
 /// same ones: the wallpaper theme's are worked out here and kept nowhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Look {
@@ -259,7 +259,7 @@ pub struct Look {
 }
 
 impl Look {
-    /// As Clotch reads it in the question.
+    /// As Alfred reads it in the question.
     pub fn query(&self) -> String {
         let hex = |c: Rgba| format!("{:02X}{:02X}{:02X}{:02X}", c.0, c.1, c.2, c.3);
         format!("tema={},{},{},{},{}", hex(self.tint), hex(self.text), hex(self.subtext), hex(self.accent), u8::from(self.glass))
@@ -313,7 +313,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn clotchs_answer_is_read() {
+    fn alfreds_answer_is_read() {
         let v = serde_json::json!({
             "version": 7,
             "sessions": [
@@ -325,7 +325,7 @@ pub(crate) mod tests {
         });
         let Answer { version, sessions: got, projects, focus } = parse(&v).unwrap();
         assert_eq!(version, 7);
-        assert!(projects.is_empty() && focus == 0, "an older Clotch says neither");
+        assert!(projects.is_empty() && focus == 0, "an older Alfred says neither");
         assert_eq!(got.len(), 2, "an unknown state and a missing id are left out");
         assert_eq!(got[0], one("Garden", "#33cc88", State::Working, false, "Reading files").with_id("a1"));
         assert_eq!(got[1].color, GREY);
@@ -349,7 +349,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn clotchs_answer_to_an_order_is_read() {
+    fn alfreds_answer_to_an_order_is_read() {
         let v = serde_json::json!({ "ok": true, "message": "Lanzada", "window": false });
         assert_eq!(reply(&v), Some(Reply { ok: true, message: "Lanzada".into(), window: false }));
         assert_eq!(reply(&serde_json::json!({ "ok": false, "window": true })), Some(Reply { ok: false, message: String::new(), window: true }));

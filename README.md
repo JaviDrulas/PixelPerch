@@ -238,7 +238,7 @@ files is sent.
 | LRCLIB | while music plays, with "Synced lyrics" on (off at first) | the song's title and artist |
 | Your calendar's service (Google Calendar, Outlook, Todoist) | every half hour, once you pasted its link in Settings, Calendar | a request for that calendar, by its link |
 | Google | only when you pick "Search the web for …" | the words you typed |
-| Clotch, on this PC only (`127.0.0.1`, never the internet; this fork) | while the Claude tab is among your tabs | a request for the state of your Claude Code sessions, and the order you type in the Claude tab |
+| Alfred, on this PC only (`127.0.0.1`, never the internet; this fork) | while the Claude tab is among your tabs | a request for the state of your Claude Code sessions, and the order you type in the Claude tab |
 
 As with any website, these services see your internet address. The whole
 [privacy page](PRIVACY.md) is short, too.

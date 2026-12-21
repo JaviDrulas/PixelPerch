@@ -103,7 +103,7 @@ pub enum AppEvent {
     Identity(crate::setup::identity::Outcome),
     /// An app added, changed or removed a tray icon.
     TrayChanged,
-    /// What Clotch says its Claude sessions are doing.
+    /// What Alfred says its Claude sessions are doing.
     Claude(crate::claude::News),
 }
 

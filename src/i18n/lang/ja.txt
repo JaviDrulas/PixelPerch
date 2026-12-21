@@ -83,8 +83,8 @@ Closed corners	閉じたときの角
 Closed height	閉じたときの高さ
 Closed width	閉じたときの幅
 Closing…	閉じています…
-Clotch didn't take the order	Clotch が依頼を受け取りませんでした
-Clotch isn't running	Clotch が起動していません
+Alfred didn't take the order	Alfred が依頼を受け取りませんでした
+Alfred isn't running	Alfred が起動していません
 Cloudy	くもり
 Color filters	カラー フィルター
 Colors	色
@@ -451,7 +451,7 @@ Space	宇宙
 Space between an island dock and the screen edge	アイランド型ドックと画面端の間隔
 Speakers	スピーカー
 Start	スタート
-Start Clotch to see your Claude sessions here.	Clotch を起動すると、Claude のセッションがここに表示されます。
+Start Alfred to see your Claude sessions here.	Alfred を起動すると、Claude のセッションがここに表示されます。
 Start settings	スタートの設定
 Start with Windows	Windows と一緒に起動
 Startup apps	スタートアップ アプリ

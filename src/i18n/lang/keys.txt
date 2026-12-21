@@ -11,6 +11,8 @@ Accessibility
 Activation
 Add a time, like 6pm or tomorrow
 Airplane mode
+Alfred didn't take the order
+Alfred isn't running
 All
 All apps
 All day
@@ -77,8 +79,6 @@ Closed corners
 Closed height
 Closed width
 Closing…
-Clotch didn't take the order
-Clotch isn't running
 Cloudy
 Color filters
 Colors
@@ -448,7 +448,7 @@ Space
 Space between an island dock and the screen edge
 Speakers
 Start
-Start Clotch to see your Claude sessions here.
+Start Alfred to see your Claude sessions here.
 Start settings
 Start with Windows
 Startup apps

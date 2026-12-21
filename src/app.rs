@@ -512,7 +512,7 @@ impl App {
         }
     }
 
-    /// Clotch's key: the Claude tab with its field ready, or shut when it
+    /// Alfred's key: the Claude tab with its field ready, or shut when it
     /// is being typed in already.
     fn toggle_order(&mut self) {
         let Some(idx) = self.panels.iter().position(|p| p.id() == PanelId::Claude) else { return };
@@ -806,7 +806,7 @@ impl App {
         crate::claude::over_dots(at, dots_right(full, live, indicators), self.dots().len())
     }
 
-    /// Clotch's windows wear the island's colours: say which they are now.
+    /// Alfred's windows wear the island's colours: say which they are now.
     /// The music's lean is left out, it comes and goes with every song.
     fn tell_look(&self) {
         let t = self.cfg.current.active_theme();
@@ -814,7 +814,7 @@ impl App {
         crate::claude::set_look(crate::claude::Look { tint: t.tint, text: t.text, subtext: t.subtext, accent: t.accent, glass });
     }
 
-    /// Clotch's order box grows out of the closed island: say where that is.
+    /// Alfred's order box grows out of the closed island: say where that is.
     fn tell_spot(&self) {
         let (island, scale) = (&self.cfg.current.island, self.monitor.scale);
         let rest = self.rest_size();

@@ -83,8 +83,8 @@ Closed corners	닫힘 상태 모서리
 Closed height	닫힘 상태 높이
 Closed width	닫힘 상태 너비
 Closing…	닫는 중…
-Clotch didn't take the order	Clotch가 지시를 받지 못했습니다
-Clotch isn't running	Clotch가 실행 중이 아닙니다
+Alfred didn't take the order	Alfred가 지시를 받지 못했습니다
+Alfred isn't running	Alfred가 실행 중이 아닙니다
 Cloudy	흐림
 Color filters	색 필터
 Colors	색
@@ -451,7 +451,7 @@ Space	우주
 Space between an island dock and the screen edge	아일랜드형 독과 화면 가장자리 사이의 간격
 Speakers	스피커
 Start	시작
-Start Clotch to see your Claude sessions here.	Clotch를 실행하면 Claude 세션이 여기에 표시됩니다.
+Start Alfred to see your Claude sessions here.	Alfred를 실행하면 Claude 세션이 여기에 표시됩니다.
 Start settings	시작 설정
 Start with Windows	Windows와 함께 시작
 Startup apps	시작 앱

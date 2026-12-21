@@ -38,7 +38,7 @@ impl Keyboard {
         }
         unsafe {
             let _ = SetForegroundWindow(hwnd);
-            // Asked for by a key pressed in another program (Clotch's), Windows
+            // Asked for by a key pressed in another program (Alfred's), Windows
             // may say no: joined to the input of the window in front, it is ours to take.
             if GetForegroundWindow() != hwnd && !prev.is_invalid() {
                 let (front, me) = (GetWindowThreadProcessId(prev, None), GetCurrentThreadId());

@@ -1,4 +1,4 @@
-//! Asks Clotch, on this PC only, what its sessions are doing. Clotch holds
+//! Asks Alfred, on this PC only, what its sessions are doing. Alfred holds
 //! each question until something changes, so nothing is asked over and over.
 
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use super::{Look, News, Spot, parse};
 use crate::events::{AppEvent, EventSender};
 use crate::net::{self, Net};
 
-/// Asked again this long after Clotch didn't answer: it may not be running.
+/// Asked again this long after Alfred didn't answer: it may not be running.
 const RETRY: Duration = Duration::from_secs(30);
 /// An answer this quick with nothing new isn't a held question: slow down.
 const TOO_QUICK: Duration = Duration::from_secs(1);
@@ -40,7 +40,7 @@ impl Drop for Reader {
     }
 }
 
-/// The question also says where the island is: Clotch's order box grows out
+/// The question also says where the island is: Alfred's order box grows out
 /// of it. A held question can carry an old place; the next one puts it right.
 pub fn url(port: u16, since: Option<u64>, spot: Option<Spot>, look: Option<Look>) -> String {
     let said: Vec<String> =
@@ -57,7 +57,7 @@ fn nap(stop: &AtomicBool, time: Duration) {
     }
 }
 
-/// Whether Clotch's key was pressed between two answers. The first answer
+/// Whether Alfred's key was pressed between two answers. The first answer
 /// only says where the count is.
 fn key_pressed(before: Option<u64>, now: u64) -> bool {
     before.is_some_and(|b| b != now)
@@ -96,7 +96,7 @@ fn run(tx: &EventSender, stop: &AtomicBool, port: &AtomicU16) {
             Some(_) if began.elapsed() < TOO_QUICK => nap(stop, TOO_QUICK),
             Some(_) => {}
             None => {
-                // Another Clotch counts its key from the start again.
+                // Another Alfred counts its key from the start again.
                 (version, focus) = (None, None);
                 if !gone {
                     gone = true;
@@ -139,17 +139,17 @@ mod tests {
         assert!(key_pressed(Some(3), 4));
     }
 
-    /// Needs a Clotch on `NP_CLAUDE_PORT` (8770). Says how many sessions and
+    /// Needs a Alfred on `NP_CLAUDE_PORT` (8770). Says how many sessions and
     /// how long the held question took, never what the sessions say.
     #[test]
-    #[ignore = "asks the Clotch running on this PC"]
+    #[ignore = "asks the Alfred running on this PC"]
     fn a_held_question_is_waited_for() {
         let port = std::env::var("NP_CLAUDE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8770);
         let net = Net::new().unwrap();
         let first = net.json(&url(port, None, None, None)).unwrap().unwrap();
         let super::super::Answer { version, sessions, .. } = parse(&first).unwrap();
         let began = Instant::now();
-        // An error here would be the HTTP client giving up before Clotch answers.
+        // An error here would be the HTTP client giving up before Alfred answers.
         let held = net.json(&url(port, Some(version), None, None)).unwrap().unwrap();
         let after = parse(&held).unwrap().version;
         println!("{} sessions, version {version} -> {after} after {:.1} s", sessions.len(), began.elapsed().as_secs_f32());

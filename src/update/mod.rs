@@ -20,13 +20,13 @@ use crate::store::STORE;
 use crate::window::tray::TrayCommand;
 use offer::{Found, Offer};
 
-/// This is a fork with Clotch inside. It never looks for updates: the
-/// original's setup would take its place and Clotch's part would be gone.
+/// This is a fork with Alfred inside. It never looks for updates: the
+/// original's setup would take its place and Alfred's part would be gone.
 /// New versions are merged by hand (`scripts\sync-upstream.ps1`).
 pub const FORK: bool = true;
 /// What the user is shown; `CARGO_PKG_VERSION` stays the original's, as the
 /// version is read as three numbers (`offer::current`).
-pub const VERSION: &str = if FORK { concat!(env!("CARGO_PKG_VERSION"), "-clotch") } else { env!("CARGO_PKG_VERSION") };
+pub const VERSION: &str = if FORK { concat!(env!("CARGO_PKG_VERSION"), "-alfred") } else { env!("CARGO_PKG_VERSION") };
 
 pub const PAGE: &str = if FORK { "https://github.com/JaviDrulas/PixelPerch" } else { "https://github.com/Rover1218/PixelPerch" };
 /// Where the newest release keeps its files. Set while building to try

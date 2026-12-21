@@ -83,8 +83,8 @@ Closed corners	Углы в закрытом виде
 Closed height	Высота в закрытом виде
 Closed width	Ширина в закрытом виде
 Closing…	Закрытие…
-Clotch didn't take the order	Clotch не принял задание
-Clotch isn't running	Clotch не запущен
+Alfred didn't take the order	Alfred не принял задание
+Alfred isn't running	Alfred не запущен
 Cloudy	Облачно
 Color filters	Цветовые фильтры
 Colors	Цвета
@@ -451,7 +451,7 @@ Space	Космос
 Space between an island dock and the screen edge	Расстояние между доком-островом и краем экрана
 Speakers	Динамики
 Start	Пуск
-Start Clotch to see your Claude sessions here.	Запустите Clotch, чтобы видеть здесь сессии Claude.
+Start Alfred to see your Claude sessions here.	Запустите Alfred, чтобы видеть здесь сессии Claude.
 Start settings	Параметры меню «Пуск»
 Start with Windows	Запускать вместе с Windows
 Startup apps	Автозагрузка

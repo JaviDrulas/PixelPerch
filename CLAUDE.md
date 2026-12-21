@@ -6,10 +6,10 @@ Windows 11. One Rust program of about 2 MB, no framework, no web view. The
 and what to watch out for. Keep it true: when you change something described
 here, change it here too.
 
-## This fork: Clotch inside
+## This fork: Alfred inside
 
 This is a fork of `Rover1218/PixelPerch` (the remote `upstream`) with one thing
-added: the island shows the Claude Code sessions that Clotch (another app on
+added: the island shows the Claude Code sessions that Alfred (another app on
 this PC) watches. Everything else below is the original's and still holds.
 
 - **Keep the difference small.** What is ours lives in `src/claude/`; the other
@@ -18,24 +18,24 @@ this PC) watches. Everything else below is the original's and still holds.
   (`-Check` only says what is new). It never pushes or installs.
 - **It never looks for updates** (`update::FORK`): the original's setup would
   take this copy's place. "Look for updates" in Settings opens the fork's page.
-  The version shown is `update::VERSION` ("1.2.7-clotch"); `CARGO_PKG_VERSION`
+  The version shown is `update::VERSION` ("1.2.7-alfred"); `CARGO_PKG_VERSION`
   stays the original's.
 - **Installing it**: `cargo build --release`, then
   `target\release\pixelperch.exe --update "%LOCALAPPDATA%\Programs\PixelPerch"`.
   That keeps `data\` and the package identity (notifications).
-- **`src/claude/`**: `client.rs` asks Clotch `GET 127.0.0.1:<port>/state?since=<n>`
-  (`[claude] port`, 8770). Clotch holds the question until something changes
-  (25 s at most), so this isn't polling; without Clotch it asks again every
+- **`src/claude/`**: `client.rs` asks Alfred `GET 127.0.0.1:<port>/state?since=<n>`
+  (`[claude] port`, 8770). Alfred holds the question until something changes
+  (25 s at most), so this isn't polling; without Alfred it asks again every
   30 s. The question also carries `isla=x,y,w,h,r,R,hangs` (`Spot`: the
-  closed island's place in pixels, set by `App::place`), so Clotch's order box
+  closed island's place in pixels, set by `App::place`), so Alfred's order box
   can grow out of the island, and `tema=tint,text,subtext,accent,glass`
   (`Look`: the theme's colours as RRGGBBAA, set by `App::tell_look`; the
-  wallpaper theme's exist only here), so Clotch's windows wear them.
+  wallpaper theme's exist only here), so Alfred's windows wear them.
   Hovering the dots of the closed pill opens the Claude tab
-  (`over_dots`, `App::pointing_at_dots`); the rest opens the last tab, which the dots and Clotch's key don't change (`App::back_to`, `tab_to_keep`). `mod.rs` has the types, the parsing and the dots; `panel.rs` is the
-  "Claude" tab (a row opens `clotch://sesion/<id>`; the field on top sends
-  what is typed to Clotch, `POST /order` with the header `x-clotch: 1`, and
-  shows its answer; the projects it offers and `focus`, the count of Clotch's
+  (`over_dots`, `App::pointing_at_dots`); the rest opens the last tab, which the dots and Alfred's key don't change (`App::back_to`, `tab_to_keep`). `mod.rs` has the types, the parsing and the dots; `panel.rs` is the
+  "Claude" tab (a row opens `alfred://sesion/<id>`; the field on top sends
+  what is typed to Alfred, `POST /order` with the header `x-clotch: 1`, and
+  shows its answer; the projects it offers and `focus`, the count of Alfred's
   key that makes `App::toggle_order` open the tab with the field ready, come
   in `/state`) and the "Waiting for you" popup (`[claude] popup`). Its tab
   wears Claude's logo instead of a glyph (`PanelId::brand`, drawn by

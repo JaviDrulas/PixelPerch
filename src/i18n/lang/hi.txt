@@ -83,8 +83,8 @@ Closed corners	बंद होने पर कोने
 Closed height	बंद होने पर ऊँचाई
 Closed width	बंद होने पर चौड़ाई
 Closing…	बंद हो रहा है…
-Clotch didn't take the order	Clotch ने आदेश नहीं लिया
-Clotch isn't running	Clotch नहीं चल रहा
+Alfred didn't take the order	Alfred ने आदेश नहीं लिया
+Alfred isn't running	Alfred नहीं चल रहा
 Cloudy	बादल
 Color filters	रंग फ़िल्टर
 Colors	रंग
@@ -451,7 +451,7 @@ Space	अंतरिक्ष
 Space between an island dock and the screen edge	आइलैंड डॉक और स्क्रीन के किनारे के बीच की दूरी
 Speakers	स्पीकर
 Start	प्रारंभ
-Start Clotch to see your Claude sessions here.	अपने Claude सत्र यहाँ देखने के लिए Clotch शुरू करें।
+Start Alfred to see your Claude sessions here.	अपने Claude सत्र यहाँ देखने के लिए Alfred शुरू करें।
 Start settings	प्रारंभ सेटिंग्स
 Start with Windows	Windows के साथ प्रारंभ करें
 Startup apps	स्टार्टअप ऐप्स

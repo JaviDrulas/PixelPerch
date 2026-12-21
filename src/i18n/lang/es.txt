@@ -83,8 +83,8 @@ Closed corners	Esquinas (cerrada)
 Closed height	Alto (cerrada)
 Closed width	Ancho (cerrada)
 Closing…	Cerrando…
-Clotch didn't take the order	Clotch no ha cogido la orden
-Clotch isn't running	Clotch no está abierto
+Alfred didn't take the order	Alfred no ha cogido la orden
+Alfred isn't running	Alfred no está abierto
 Cloudy	Nublado
 Color filters	Filtros de color
 Colors	Colores
@@ -451,7 +451,7 @@ Space	Espacio
 Space between an island dock and the screen edge	Espacio entre un dock en isla y el borde de la pantalla
 Speakers	Altavoces
 Start	Inicio
-Start Clotch to see your Claude sessions here.	Abre Clotch para ver aquí tus sesiones de Claude.
+Start Alfred to see your Claude sessions here.	Abre Alfred para ver aquí tus sesiones de Claude.
 Start settings	Configuración de Inicio
 Start with Windows	Iniciar con Windows
 Startup apps	Aplicaciones de arranque
