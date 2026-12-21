@@ -1,7 +1,7 @@
 # Encargo: dos fallos de PixelPerch (2026-12-21)
 
 Viene de la sesión de Alfred (fusión de Clotch en `Documents\Alfred\desktop`, ya terminada).
-Repo: `Documents\PixelPerch-clotch` (fork, rama main, versión 1.2.7-alfred instalada y en marcha).
+Repo: `Documents\PixelPerch-alfred` (fork, rama main, versión 1.2.7-alfred instalada y en marcha).
 Gate: `cargo test --quiet`. Instalar: `scripts\install.ps1` (compila release y copia a `app\`).
 Si tocas textos i18n: `NP_WRITE_KEYS=1 cargo test keys_txt` (keys.txt ordenado).
 Al acabar: borrar este fichero en el mismo commit.
