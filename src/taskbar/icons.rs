@@ -19,6 +19,9 @@ use windows::core::{HSTRING, Interface, PCWSTR, Result};
 use crate::render::device::RenderDevice;
 use crate::render::image::upload_pbgra;
 
+/// A source naming a window (`window-icon:<hwnd>`): the icon it shows.
+pub const WINDOW_ICON: &str = "window-icon:";
+
 /// The icon of a pin entry, program or `shell:AppsFolder\<id>`, at least
 /// `px` square.
 pub fn shell_icon(dev: &RenderDevice, source: &str, px: i32) -> Result<ID2D1Bitmap1> {
@@ -63,7 +66,13 @@ pub fn icon_pixels(source: &str, px: i32) -> Result<(u32, u32, Vec<u8>)> {
     let own = std::env::current_exe().map(|p| p.to_string_lossy().eq_ignore_ascii_case(source)).unwrap_or(false);
     let side = px.max(1) as u32;
     let wic: IWICImagingFactory = unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)? };
-    let (w, h, buf) = if own { own_icon(&wic, px)? } else { shell_pixels(&wic, source, px, SIIGBF_ICONONLY)? };
+    let (w, h, buf) = if let Some(hwnd) = source.strip_prefix(WINDOW_ICON) {
+        window_icon(&wic, hwnd.parse().unwrap_or(0))?
+    } else if own {
+        own_icon(&wic, px)?
+    } else {
+        shell_pixels(&wic, source, px, SIIGBF_ICONONLY)?
+    };
     if (w, h) == (side, side) {
         return Ok((w, h, buf));
     }
@@ -94,6 +103,29 @@ fn own_icon(wic: &IWICImagingFactory, px: i32) -> Result<(u32, u32, Vec<u8>)> {
         let _ = DestroyIcon(icon);
         let conv = wic.CreateFormatConverter()?;
         conv.Initialize(&bmp?, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeMedianCut)?;
+        pixels_of(&conv.cast()?)
+    }
+}
+
+/// The icon a window shows (its large one, else its class's), as
+/// premultiplied pixels. A hung window is not waited for.
+fn window_icon(wic: &IWICImagingFactory, hwnd: isize) -> Result<(u32, u32, Vec<u8>)> {
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{GCLP_HICON, GetClassLongPtrW, ICON_BIG, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_GETICON};
+    let hwnd = HWND(hwnd as *mut _);
+    let mut got = 0usize;
+    unsafe {
+        let _ = SendMessageTimeoutW(hwnd, WM_GETICON, WPARAM(ICON_BIG as usize), LPARAM(0), SMTO_ABORTIFHUNG, 200, Some(&mut got));
+        if got == 0 {
+            got = GetClassLongPtrW(hwnd, GCLP_HICON);
+        }
+        if got == 0 {
+            return Err(windows::core::Error::empty());
+        }
+        // The window's own icon: read, never destroyed.
+        let bmp = wic.CreateBitmapFromHICON(HICON(got as *mut _))?;
+        let conv = wic.CreateFormatConverter()?;
+        conv.Initialize(&bmp, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeMedianCut)?;
         pixels_of(&conv.cast()?)
     }
 }

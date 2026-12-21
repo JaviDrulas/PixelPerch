@@ -230,6 +230,16 @@ fn icon_order(pin: Option<String>, entry: Option<String>, exe: &str, own_exe: &s
     v
 }
 
+/// Where the icon of an app the shell can't name comes from: the window
+/// itself, as on Windows' taskbar. A site installed as an app gets an app id
+/// of its own (Chrome's `Chrome.<site>/`) but runs as the browser, whose
+/// icon it would wear otherwise.
+fn window_icon_source(w: &TaskWindow) -> Option<String> {
+    let id = w.aumid.as_deref()?;
+    let unnamed = !id.contains('!') && pins::entry_for_window(w) == w.exe;
+    unnamed.then(|| format!("{}{}", icons::WINDOW_ICON, w.hwnd))
+}
+
 /// What a menu line does. Apps are named by group key: the list may change
 /// while the menu is up.
 #[derive(Clone, Debug, PartialEq)]
@@ -395,7 +405,7 @@ impl Host {
     fn icon_sources(&self, g: &Group) -> Vec<String> {
         let own = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         match self.first_window(g) {
-            Some(w) => icon_order(self.pin_entry(g), Some(pins::entry_for_window(w)), &w.exe, &own),
+            Some(w) => icon_order(self.pin_entry(g), window_icon_source(w).or_else(|| Some(pins::entry_for_window(w))), &w.exe, &own),
             None => self.pin_entry(g).into_iter().collect(),
         }
     }
@@ -906,6 +916,17 @@ mod tests {
         );
         // Ours (any letter case): the program first.
         assert_eq!(icon_order(None, Some(pkg), r"e:\APP\PixelPerch.exe", own)[0], r"e:\APP\PixelPerch.exe");
+    }
+
+    #[test]
+    fn a_site_installed_as_an_app_wears_its_windows_icon() {
+        let w = |aumid: Option<&str>| TaskWindow { hwnd: 7, title: String::new(), aumid: aumid.map(String::from), exe: r"C:\chrome.exe".into() };
+        // An app id the shell can't name: the window's own icon.
+        assert_eq!(window_icon_source(&w(Some("Chrome.host.ts.net_/"))), Some(format!("{}7", icons::WINDOW_ICON)));
+        // A plain program, an app Start knows, a Store app: their usual icon.
+        assert_eq!(window_icon_source(&w(None)), None);
+        assert_eq!(window_icon_source(&w(Some("Chrome"))), None);
+        assert_eq!(window_icon_source(&w(Some("Pkg_1!App"))), None);
     }
 
     #[test]
