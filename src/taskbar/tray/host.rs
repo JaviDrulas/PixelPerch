@@ -23,7 +23,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use super::parse::{NIF_ICON, NIM_ADD, TrayId, TrayMsg, parse_icon_query, parse_tray};
+use super::parse::{NIF_ICON, NIM_ADD, NIM_MODIFY, NIM_SETVERSION, TrayId, TrayMsg, parse_icon_query, parse_tray};
 use super::store::{TrayIcon, TrayStore};
 use super::{held, settings};
 use super::wide_handle;
@@ -65,6 +65,8 @@ struct Shared {
     rects: Mutex<Vec<(TrayId, RectI)>>,
     /// Set by `stop`; any other `WM_CLOSE` is not ours to act on.
     stopping: AtomicBool,
+    /// A look for icons we missed is on its way (see `catch_up`).
+    catching_up: AtomicBool,
     tx: EventSender,
 }
 
@@ -78,6 +80,8 @@ thread_local! {
 /// taken from Windows' taskbar, and then to answer when asked again. Several
 /// times: at sign-in everything starts at once, and slowly.
 const ADOPT_AFTER: [Duration; 4] = [Duration::from_secs(3), Duration::from_secs(5), Duration::from_secs(15), Duration::from_secs(40)];
+/// How long apps get to finish adding before a missed icon is looked for.
+const CATCH_UP_AFTER: Duration = Duration::from_secs(2);
 /// How long Windows' taskbar gets to answer a passed-on message.
 const FORWARD_MS: u32 = 2000;
 /// `COPYDATASTRUCT::dwData` of an icon message.
@@ -104,6 +108,7 @@ impl TrayHost {
             store: Mutex::new(TrayStore::default()),
             rects: Mutex::new(Vec::new()),
             stopping: AtomicBool::new(false),
+            catching_up: AtomicBool::new(false),
             tx,
         });
         let (ready_tx, ready_rx) = mpsc::channel::<Result<isize, String>>();
@@ -183,10 +188,13 @@ impl TrayHost {
         }
     }
 
-    /// Puts ours back in front if Windows' taskbar came above it.
+    /// Puts ours back in front if Windows' taskbar came above it. Icons
+    /// added meanwhile went to Windows' taskbar only, so they are looked for.
     pub fn ensure_first(&self) {
         link_band(self.hwnd());
-        come_first(self.hwnd());
+        if come_first(self.hwnd()) {
+            catch_up(&self.shared, self.hwnd);
+        }
     }
 
     /// Drops the icons of a window that is gone; whether there were any.
@@ -218,11 +226,14 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn come_first(hwnd: HWND) {
+/// Whether ours had to be put back in front.
+fn come_first(hwnd: HWND) -> bool {
     let first = unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }.ok();
-    if first != Some(hwnd) {
+    let behind = first != Some(hwnd);
+    if behind {
         bring_to_front(hwnd);
     }
+    behind
 }
 
 fn bring_to_front(hwnd: HWND) {
@@ -262,6 +273,33 @@ fn ask_silent(shared: &Shared, hwnd: HWND) {
         come_first(hwnd);
         held::ask_again(&owners);
     }
+}
+
+/// Takes over, a little later, icons Windows' taskbar got while we didn't
+/// (the first look after start is `adopt_missing_later`). Once at a time.
+fn catch_up(shared: &Arc<Shared>, hwnd: isize) {
+    if shared.catching_up.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let shared2 = shared.clone();
+    let spawned = std::thread::Builder::new().name("tray-catch-up".into()).spawn(move || {
+        std::thread::sleep(CATCH_UP_AFTER);
+        if !shared2.stopping.load(Ordering::SeqCst) {
+            adopt_missing(&shared2);
+            ask_silent(&shared2, HWND(hwnd as *mut _));
+        }
+        shared2.catching_up.store(false, Ordering::SeqCst);
+    });
+    if let Err(e) = spawned {
+        shared.catching_up.store(false, Ordering::SeqCst);
+        log::debug(&format!("tray: catching up skipped: {e}"));
+    }
+}
+
+/// Whether an icon message shows that Windows' taskbar holds an icon we
+/// never got: it changes one we don't know, and Windows' taskbar takes it.
+pub fn missed_icon(op: u32, ours: bool, theirs: isize) -> bool {
+    !ours && theirs != 0 && (op == NIM_MODIFY || op == NIM_SETVERSION)
 }
 
 fn adopt_missing(shared: &Shared) {
@@ -347,7 +385,7 @@ unsafe extern "system" fn plain_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
 
 unsafe extern "system" fn tray_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
-        WM_COPYDATA => on_copydata(wp, lp),
+        WM_COPYDATA => on_copydata(hwnd, wp, lp),
         WM_CLOSE => {
             if SHARED.with_borrow(|s| s.as_ref().is_some_and(|s| s.stopping.load(Ordering::SeqCst))) {
                 unsafe {
@@ -377,7 +415,7 @@ unsafe extern "system" fn tray_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
     }
 }
 
-fn on_copydata(wp: WPARAM, lp: LPARAM) -> LRESULT {
+fn on_copydata(hwnd: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if lp.0 == 0 {
         return LRESULT(0);
     }
@@ -391,7 +429,7 @@ fn on_copydata(wp: WPARAM, lp: LPARAM) -> LRESULT {
     };
     match cds.dwData {
         DATA_ICON => match parse_tray(bytes) {
-            Some(m) => on_icon(&m, wp, lp),
+            Some(m) => on_icon(hwnd, &m, wp, lp),
             None => forward(WM_COPYDATA, wp, lp),
         },
         DATA_ICON_RECT => {
@@ -406,15 +444,21 @@ fn on_copydata(wp: WPARAM, lp: LPARAM) -> LRESULT {
 
 /// One `Shell_NotifyIcon` call: kept for our bar, then passed on so
 /// Windows' taskbar keeps the same icons.
-fn on_icon(m: &TrayMsg, wp: WPARAM, lp: LPARAM) -> LRESULT {
+fn on_icon(hwnd: HWND, m: &TrayMsg, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let icon = if m.flags & NIF_ICON != 0 && m.icon != 0 { copy_icon(m.icon) } else { None };
     let exe = if m.op == NIM_ADD { exe_of(m.hwnd) } else { String::new() };
     let Some((accepted, changed)) = SHARED.with_borrow(|s| s.as_ref().map(|s| lock(&s.store).apply(m, icon, &exe))) else {
         return forward(WM_COPYDATA, wp, lp);
     };
-    forward(WM_COPYDATA, wp, lp);
+    let theirs = forward(WM_COPYDATA, wp, lp);
     if changed {
         SHARED.with_borrow(|s| s.iter().for_each(|s| s.tx.send(AppEvent::TrayChanged)));
+    }
+    // Its add went to Windows' taskbar alone (it was in front then). The app
+    // is told what is true: the icon is there; and we go and take it.
+    if missed_icon(m.op, accepted, theirs.0) {
+        SHARED.with_borrow(|s| s.iter().for_each(|s| catch_up(s, hwnd.0 as isize)));
+        return theirs;
     }
     LRESULT(accepted as isize)
 }
@@ -466,6 +510,19 @@ pub fn rect_answer(what: u32, rect: Option<RectI>) -> isize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_icon_only_windows_taskbar_got_is_noticed_when_it_changes() {
+        // A change to an icon we don't know, which Windows' taskbar takes.
+        assert!(missed_icon(NIM_MODIFY, false, 1));
+        assert!(missed_icon(NIM_SETVERSION, false, 1));
+        // Ours too, or theirs neither: nothing was missed.
+        assert!(!missed_icon(NIM_MODIFY, true, 1));
+        assert!(!missed_icon(NIM_MODIFY, false, 0));
+        // A second add or a delete says nothing about what we hold.
+        assert!(!missed_icon(NIM_ADD, false, 1));
+        assert!(!missed_icon(super::super::parse::NIM_DELETE, false, 1));
+    }
 
     #[test]
     fn an_icon_rect_is_answered_as_corner_then_size() {

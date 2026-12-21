@@ -153,7 +153,9 @@ Every file starts with a `//!` comment saying what it is for. Read that first.
   passes everything on to Windows' taskbar. Icons of programs run as
   administrator never reach us, nor do those added while Windows' taskbar is in
   front of ours (at sign-in, when everything starts at once); `held.rs` adopts
-  them. An adopted icon doesn't say where its clicks go, so until its app has
+  them: shortly after start, and again (`catch_up`) whenever ours had to come
+  back in front or an app changes an icon only Windows' taskbar knows
+  (`missed_icon`; that app is then told yes). An adopted icon doesn't say where its clicks go, so until its app has
   answered `ask_silent` it is "silent": a click opens its program instead.
 - **Apps that leave the taskbar and come back** (`tray/host.rs`): an app that
   goes to the tray calls `ITaskbarList::DeleteTab`, and later `AddTab`. Windows
