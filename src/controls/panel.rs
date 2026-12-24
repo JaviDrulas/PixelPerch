@@ -237,9 +237,11 @@ fn detail_empty(kind: DetailKind, st: &ControlsState) -> &'static str {
     }
 }
 
-/// Windows keeps the networks from the Wi-Fi page: that is not "none found".
+/// The Wi-Fi page is empty because Windows keeps the networks from it, not
+/// because there are none.
 fn location_off(kind: DetailKind, st: &ControlsState) -> bool {
-    kind == DetailKind::Wifi && st.error.as_deref() == Some(LOCATION_OFF)
+    let empty = st.list_ready && st.wifi != Some(false) && st.networks.is_empty();
+    kind == DetailKind::Wifi && empty && st.error.as_deref() == Some(LOCATION_OFF)
 }
 
 /// Where apps are allowed to know the location.
@@ -1397,6 +1399,11 @@ mod tests {
             assert_eq!(detail_empty(DetailKind::Wifi, &st), "No networks found");
             assert_eq!(detail_help(DetailKind::Wifi, &st), None);
         }
+        // Where the page shows something else, the line below still says it.
+        let net = super::super::wifi::WifiNet { ssid: "Home".into(), bars: 4, secure: true, connected: false };
+        assert!(!location_off(DetailKind::Wifi, &ControlsState { networks: vec![net], ..off.clone() }));
+        assert!(!location_off(DetailKind::Wifi, &ControlsState { wifi: Some(false), ..off.clone() }));
+        assert!(!location_off(DetailKind::Wifi, &ControlsState { list_ready: false, ..off.clone() }));
         let mut c = ControlsPanel::new();
         (c.state, c.detail) = (Some(off), Some(DetailKind::Wifi));
         let mut hits = Vec::new();
