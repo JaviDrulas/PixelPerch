@@ -17,6 +17,7 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::System::SystemInformation::GetTickCount64;
 
 use super::store::{DismissTracker, NotifItem};
+use super::windows_settings;
 use crate::events::{AppEvent, EventSender};
 use crate::log;
 
@@ -28,6 +29,9 @@ const DISMISS_SETTLE_MS: u64 = 160;
 /// Follow-up verification delay after fallback per-ID removals or while
 /// tombstones are active.
 const DISMISS_VERIFY_MS: u64 = 450;
+/// Step and max attempts waiting for Windows' WNF state to reflect a DND toggle.
+const DND_SETTLE_STEP_MS: u64 = 30;
+const DND_SETTLE_STEPS: usize = 6;
 /// 100 ns ticks between 1601-01-01 and 1970-01-01.
 const EPOCH_DIFF_TICKS: i64 = 116_444_736_000_000_000;
 
@@ -74,6 +78,7 @@ enum Cmd {
     Refresh,
     Dismiss(u32),
     DismissAll(Vec<u32>),
+    SetDnd(bool),
     /// The tab was switched off. Windows' change events hold a sender too, so
     /// the channel doesn't end by itself.
     Stop,
@@ -117,6 +122,10 @@ impl Listener {
 
     pub fn dismiss_all(&self, ids: Vec<u32>) {
         let _ = self.cmd.send(Cmd::DismissAll(ids));
+    }
+
+    pub fn set_dnd(&self, on: bool) {
+        let _ = self.cmd.send(Cmd::SetDnd(on));
     }
 }
 
@@ -238,6 +247,19 @@ fn serve(l: &UserNotificationListener, tx: &EventSender, rx: &Receiver<Cmd>, eve
                         Err(e) => log::debug(&format!("notifications read failed: {e}")),
                     }
                 }
+            }
+            Wake::Cmd(Cmd::SetDnd(on)) => {
+                if let Err(e) = windows_settings::set_do_not_disturb(on) {
+                    log::debug(&format!("set DND failed: {e}"));
+                } else {
+                    for _ in 0..DND_SETTLE_STEPS {
+                        if windows_settings::quiet_hours_wnf().is_some_and(|(cur, _)| cur == on) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(DND_SETTLE_STEP_MS));
+                    }
+                }
+                tx.send(AppEvent::NotificationAccess(true));
             }
         }
     }

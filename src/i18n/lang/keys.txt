@@ -137,6 +137,7 @@ Disconnect
 Disconnected
 Disk Management
 Display
+Do not disturb
 Down and up beside the icon, every second
 Drag all
 Drag over an area, or click a window  ·  Enter takes everything  ·  Esc
