@@ -240,6 +240,11 @@ pub fn popups_suppressed(dnd: bool, user_state_quiet: bool) -> bool {
     dnd || user_state_quiet
 }
 
+/// `popups_suppressed` as Windows stands now.
+pub fn popups_suppressed_now() -> bool {
+    popups_suppressed(do_not_disturb(), user_notification_state_quiet())
+}
+
 /// The Windows Quiet Hours profile name for turning Do Not Disturb on or off.
 pub fn quiet_hours_profile(on: bool) -> &'static str {
     if on { PROFILE_PRIORITY_ONLY } else { PROFILE_UNRESTRICTED }
