@@ -224,6 +224,12 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_that_looks_like_thousands_keeps_its_comma_and_makes_no_wrong_sum() {
+        assert_eq!(answer("0,617*2").as_deref(), Some("1,234"));
+        assert_eq!(answer("1,234*2"), None);
+    }
+
+    #[test]
     fn a_comma_that_could_mean_something_else_makes_no_sum() {
         for text in ["1,000+1", "12,345*2", "1.234,5+1", "1,234.5+1", "1,2,3+1", "1,+2", "1, 5+2", "1,5", "3,5 inch"] {
             assert_eq!(eval(text), None, "{text:?}");
