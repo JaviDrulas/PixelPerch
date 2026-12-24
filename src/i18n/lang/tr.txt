@@ -621,7 +621,7 @@ Wi-Fi is off	Wi-Fi kapalı
 Wi-Fi or cable; a click shows how fast it is	Wi-Fi veya kablolu bağlantı hızını görmek için tıklayın
 Network speed always shown	Ağ hızını her zaman göster
 Down and up beside the icon, every second	İndirme ve yükleme hızları simgenin yanında her saniye güncellenir
-Sound on the dock	Görev çubuğunda ses
+Sound on the dock	Dock'ta ses
 Its level; a click opens the volume, the wheel over it turns it	Ses düzeyini gösterir; tıklayınca açılır, üzerinde tekerlek çevirince değişir
 Widgets	Pencere öğeleri
 Windows	Windows
@@ -732,7 +732,7 @@ When several apps have music, the island shows this one	Birden çok uygulamada m
 Which assistants the AI tab shows	Yapay zekâ sekmesinin gösterdiği asistanlar
 Pop up when Windows' banners are off	Windows bildirim bantları kapalıyken de göster
 Turn off an app's banners in Windows to see it only here	Bildirimleri yalnızca burada görmek için uygulamanın bildirim bantlarını Windows’ta kapatın
-Search on the dock	Görev çubuğunda arama
+Search on the dock	Dock'ta arama
 Opens Windows' search	Windows aramasını açar
 Support PixelPerch	PixelPerch'ü destekle
 Start on the dock	Dock'ta Başlat
