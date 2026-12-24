@@ -252,7 +252,7 @@ const TROUBLESHOOT: &str = "ms-settings:troubleshoot";
 
 /// A button under the empty page's text: (label, Windows page).
 fn detail_help(kind: DetailKind, st: &ControlsState) -> Option<(&'static str, &'static str)> {
-    if location_off(kind, st) && st.list_ready {
+    if location_off(kind, st) {
         return Some((tr("Location"), LOCATION_PAGE));
     }
     (kind == DetailKind::Bluetooth && !st.list_ready && st.list_slow).then_some((tr("Troubleshoot"), TROUBLESHOOT))
