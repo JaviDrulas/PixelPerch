@@ -12,7 +12,7 @@ pub mod shell;
 
 use std::collections::HashMap;
 
-use crate::i18n::{Lang, tr, trf};
+use crate::i18n::{Lang, fold, tr, trf};
 use pages::{PAGES, TOOLS};
 
 /// An app from Windows' Applications folder.
@@ -91,7 +91,7 @@ const SAME_NAME: usize = 2;
 
 /// How well `name` answers `query`, lower being better; `None`: not at all.
 pub fn score(name: &str, query: &str) -> Option<u32> {
-    let (name, query) = (name.to_lowercase(), query.trim().to_lowercase());
+    let (name, query) = (fold(name), fold(query.trim()));
     if query.is_empty() {
         return None;
     }
@@ -373,6 +373,15 @@ mod tests {
 
     fn app(name: &str) -> AppItem {
         AppItem { name: name.into(), id: format!("id-{name}") }
+    }
+
+    #[test]
+    fn turkish_names_are_found_typed_in_either_case() {
+        for (name, typed) in [("İpuçları", "ipuçları"), ("IŞIK", "ışık"), ("Işık", "IŞIK"), ("ısı", "ISI")] {
+            assert_eq!(score(name, typed), Some(0), "{name} {typed}");
+        }
+        assert_eq!(score("İş Bankası", "iş"), Some(10));
+        assert_eq!(rank(&[app("İpuçları")], &[], "ipuç")[0].name, "İpuçları");
     }
 
     #[test]
