@@ -244,11 +244,17 @@ fn location_off(kind: DetailKind, st: &ControlsState) -> bool {
     kind == DetailKind::Wifi && empty && st.error.as_deref() == Some(LOCATION_OFF)
 }
 
+/// Where apps are allowed to know the location.
+const LOCATION_PAGE: &str = "ms-settings:privacy-location";
+
 /// Windows' troubleshooters, offered when Windows itself is stuck.
 const TROUBLESHOOT: &str = "ms-settings:troubleshoot";
 
 /// A button under the empty page's text: (label, Windows page).
 fn detail_help(kind: DetailKind, st: &ControlsState) -> Option<(&'static str, &'static str)> {
+    if location_off(kind, st) {
+        return Some((tr("Location"), LOCATION_PAGE));
+    }
     (kind == DetailKind::Bluetooth && !st.list_ready && st.list_slow).then_some((tr("Troubleshoot"), TROUBLESHOOT))
 }
 
@@ -1382,14 +1388,16 @@ mod tests {
     }
 
     #[test]
-    fn with_location_off_the_wifi_page_says_so_once() {
+    fn with_location_off_the_wifi_page_says_so_and_opens_its_settings() {
         let off = ControlsState { list_ready: true, error: Some(LOCATION_OFF.into()), ..state() };
         assert_eq!(detail_empty(DetailKind::Wifi, &off), LOCATION_OFF);
-        assert!(!location_off(DetailKind::Bluetooth, &off));
-        // Another error, or none, is not about location.
+        assert_eq!(detail_help(DetailKind::Wifi, &off), Some(("Location", "ms-settings:privacy-location")));
+        assert_eq!(detail_help(DetailKind::Bluetooth, &off), None);
+        // Another error, or none: there is nothing to turn on.
         for error in [None, Some("Windows couldn't list Wi-Fi networks".to_string())] {
             let st = ControlsState { error, ..off.clone() };
             assert_eq!(detail_empty(DetailKind::Wifi, &st), "No networks found");
+            assert_eq!(detail_help(DetailKind::Wifi, &st), None);
         }
         // Where the page shows something else, the line below still says it.
         let net = super::super::wifi::WifiNet { ssid: "Home".into(), bars: 4, secure: true, connected: false };
@@ -1400,6 +1408,7 @@ mod tests {
         (c.state, c.detail) = (Some(off), Some(DetailKind::Wifi));
         let mut hits = Vec::new();
         crate::ui::painter::shot::take("controls-wifi-location-off", 528, 202, |p| c.draw(p, RectF { x: 0.0, y: 0.0, w: 528.0, h: 202.0 }, &mut hits));
+        assert!(hits.iter().any(|h| matches!(&h.action, Action::Ctl(CtlAction::Help))), "the button can be clicked");
     }
 
     fn state() -> ControlsState {
