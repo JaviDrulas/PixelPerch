@@ -719,6 +719,7 @@ Click to add	Eklemek için tıklayın
 It is in the AI tab already.	Zaten yapay zekâ sekmesinde.
 Looking for apps on this PC…	Bu bilgisayardaki uygulamalar aranıyor…
 No AI apps found on this PC.	Bu bilgisayarda yapay zekâ uygulaması bulunamadı.
+The AI apps on this PC are all in the AI tab.	Bu bilgisayardaki yapay zekâ uygulamalarının hepsi zaten yapay zekâ sekmesinde.
 Nothing to do	Yapılacak bir şey yok
 Or copy a website's link or a program's path, then press Paste link.	Bir site bağlantısı veya program yolu da kopyalayabilirsiniz. Ardından “Bağlantıyı yapıştır” düğmesine basın.
 Other screen	Diğer ekran
