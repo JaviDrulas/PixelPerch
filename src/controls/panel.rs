@@ -278,6 +278,8 @@ pub struct TileSpec {
     pub id: TileId,
     pub glyph: char,
     pub label: String,
+    /// Trailing text pinned on the right when `label` is trimmed (e.g. battery %).
+    pub suffix: Option<String>,
     pub state: TileState,
     pub kind: TileKind,
 }
@@ -381,15 +383,16 @@ fn switch(v: Option<bool>) -> TileState {
 
 /// The tiles in Windows' order (Microphone last), as the state shows them.
 pub fn tiles(st: &ControlsState) -> Vec<TileSpec> {
-    let t = |id, glyph, label: &str, state, kind| TileSpec { id, glyph, label: label.to_string(), state, kind };
+    let t = |id, glyph, label: &str, state, kind| TileSpec { id, glyph, label: label.to_string(), suffix: None, state, kind };
     let wifi_label = st.wifi_name.as_deref().filter(|_| st.wifi == Some(true)).unwrap_or(tr("Wi-Fi"));
+    let (bt_label, bt_suffix) = bluetooth::tile_label(st.bluetooth, st.bt_connected.as_ref(), tr("Bluetooth"));
     let mic = match st.mic_muted {
         Some(m) => switch(Some(!m)),
         None => TileState::Missing,
     };
     vec![
         t(TileId::Wifi, '\u{E701}', wifi_label, switch(st.wifi), TileKind::Split),
-        t(TileId::Bluetooth, '\u{E702}', &bluetooth::tile_label(st.bluetooth, st.bt_connected.as_ref(), tr("Bluetooth")), switch(st.bluetooth), TileKind::Split),
+        TileSpec { id: TileId::Bluetooth, glyph: '\u{E702}', label: bt_label, suffix: bt_suffix, state: switch(st.bluetooth), kind: TileKind::Split },
         t(TileId::Airplane, '\u{E709}', tr("Airplane mode"), switch(st.airplane), TileKind::Switch),
         t(TileId::Accessibility, '\u{E776}', tr("Accessibility"), TileState::Off, TileKind::Open(true)),
         t(TileId::EnergySaver, '\u{EC0A}', tr("Energy saver"), switch(st.energy_saver), TileKind::Switch),
@@ -1067,6 +1070,16 @@ fn draw_slider(p: &mut Painter, bar: RectF, value: f32, live: bool, which: Slide
     }
 }
 
+/// Splits a tile's label rect when `label` + `suffix` don't fit together,
+/// keeping the suffix (battery %) visible on the right.
+fn tile_label_rects(r: RectF, name_w: f32, suffix_w: f32) -> Option<(RectF, RectF)> {
+    if name_w + suffix_w <= r.w {
+        return None;
+    }
+    let sw = suffix_w.min(r.w);
+    Some((RectF { w: (r.w - sw).max(0.0), ..r }, RectF { x: r.x + r.w - sw, w: sw, ..r }))
+}
+
 /// A Windows-style tile: a rounded button (split for Wi-Fi and Bluetooth)
 /// with its label underneath.
 fn draw_tile(p: &mut Painter, cell: RectF, t: &TileSpec, hits: &mut Vec<HitRegion>) {
@@ -1114,7 +1127,23 @@ fn draw_tile(p: &mut Painter, cell: RectF, t: &TileSpec, hits: &mut Vec<HitRegio
         align: Align::Center,
         ..TextStyle::default()
     };
-    p.text(&t.label, RectF { y: btn.y + btn.h + 2.0, h: LABEL_H - 2.0, ..cell }, &label);
+    let label_rect = RectF { y: btn.y + btn.h + 2.0, h: LABEL_H - 2.0, ..cell };
+    match t.suffix.as_deref() {
+        Some(suffix) => {
+            let sw = p.text_width(suffix, &label).ceil();
+            let nw = p.text_width(&t.label, &label).ceil();
+            match tile_label_rects(label_rect, nw, sw) {
+                Some((left, right)) => {
+                    if left.w > 0.0 {
+                        p.text(&t.label, left, &TextStyle { align: Align::Left, ..label });
+                    }
+                    p.text(suffix, right, &TextStyle { align: Align::Right, ellipsis: sw > label_rect.w, ..label });
+                }
+                None => p.text(&format!("{}{}", t.label, suffix), label_rect, &label),
+            }
+        }
+        None => p.text(&t.label, label_rect, &label),
+    }
 }
 
 impl Panel for ControlsPanel {
@@ -1667,5 +1696,17 @@ mod tests {
         assert!(c.toggle_app_mute(1));
         assert!(!c.state.as_ref().unwrap().apps[1].muted);
         assert!(!c.toggle_app_mute(99));
+    }
+
+    #[test]
+    fn long_tile_labels_keep_their_battery_suffix_visible() {
+        let r = RectF { x: 10.0, y: 20.0, w: 88.0, h: 18.0 };
+        assert_eq!(tile_label_rects(r, 30.0, 32.0), None);
+        let (left, right) = tile_label_rects(r, 140.0, 32.0).unwrap();
+        assert_eq!((left.x, left.w), (10.0, 56.0));
+        assert_eq!((right.x, right.w), (66.0, 32.0));
+        let (left, right) = tile_label_rects(r, 50.0, 120.0).unwrap();
+        assert_eq!(left.w, 0.0);
+        assert_eq!((right.x, right.w), (10.0, 88.0));
     }
 }
