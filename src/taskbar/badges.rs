@@ -2,7 +2,7 @@
 //! from the ones the notch already mirrors, until they go away in Windows
 //! or the app is brought to the front.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::notifications::store::NotifItem;
 
@@ -11,69 +11,34 @@ const MAX_SHOWN: usize = 99;
 
 #[derive(Default)]
 pub struct Badges {
-    /// (notification, its app's id in lower case).
-    items: Vec<(u32, String)>,
-    seen: HashSet<u32>,
-    /// The number each Store app puts on its own button (see `app_badges`).
-    apps: HashMap<String, usize>,
+    /// Notification id to (lowercase app id, already seen).
+    items: HashMap<u32, (String, bool)>,
 }
 
 impl Badges {
     /// Windows' notifications changed.
     pub fn update(&mut self, all: &[NotifItem]) {
-        self.items = all.iter().map(|n| (n.id, n.aumid.to_lowercase())).collect();
-        let live: HashSet<u32> = all.iter().map(|n| n.id).collect();
-        self.seen.retain(|id| live.contains(id));
+        let mut next = HashMap::with_capacity(all.len());
+        for n in all.iter().filter(|n| !n.aumid.is_empty()) {
+            let app = n.aumid.to_lowercase();
+            let seen = self.items.get(&n.id).is_some_and(|(old, seen)| old == &app && *seen);
+            next.insert(n.id, (app, seen));
+        }
+        self.items = next;
     }
 
     /// The app with these ids (lower case) is in front: all of its are seen.
     pub fn saw(&mut self, app_ids: &[String]) {
-        let fams = families(app_ids);
-        self.seen.extend(self.items.iter().filter(|(_, a)| is_of(a, app_ids, &fams)).map(|(id, _)| *id));
+        for (app, seen) in self.items.values_mut() {
+            if app_ids.contains(app) {
+                *seen = true;
+            }
+        }
     }
 
-    /// The numbers Store apps set on their buttons changed.
-    pub fn set_apps(&mut self, apps: HashMap<String, usize>) {
-        self.apps = apps;
-    }
-
-    /// An app's own number when it sets one (Teams knows what is unread),
-    /// else its notifications not seen yet.
     pub fn count(&self, app_ids: &[String]) -> usize {
-        let fams = families(app_ids);
-        // Teams leaves its number at 0 (its real count goes to the taskbar's
-        // overlay icon, which can't be read), so a 0 must not hide the
-        // notifications not yet seen: the bigger of the two counts.
-        let own = self.apps.iter().filter(|(a, _)| is_of(a, app_ids, &fams)).map(|(_, n)| *n).max().unwrap_or(0);
-        let unseen = self.items.iter().filter(|(id, a)| !self.seen.contains(id) && is_of(a, app_ids, &fams)).count();
-        own.max(unseen)
+        self.items.values().filter(|(app, seen)| !*seen && app_ids.contains(app)).count()
     }
-}
-
-/// Whether a notification's app id (lower case) is one of these apps': the
-/// same id, or the same Store package (Teams' window and its notifications
-/// don't carry the same id).
-fn is_of(aumid: &str, app_ids: &[String], fams: &[String]) -> bool {
-    app_ids.iter().any(|a| a == aumid) || package_family(aumid).is_some_and(|f| fams.contains(&f))
-}
-
-fn families(app_ids: &[String]) -> Vec<String> {
-    app_ids.iter().filter_map(|a| package_family(a)).collect()
-}
-
-/// The Store package (lower case) an app id ("Pkg_hash!App") or a program
-/// under WindowsApps (...\WindowsApps\Pkg_1.2_x64__hash\app.exe) is from.
-pub fn package_family(id: &str) -> Option<String> {
-    let id = id.to_lowercase();
-    if let Some(i) = id.find("\\windowsapps\\") {
-        let folder = id[i + 13..].split('\\').next()?;
-        let name = folder.split('_').next()?;
-        let publisher = folder.rsplit_once("__")?.1;
-        return (!name.is_empty() && !publisher.is_empty()).then(|| format!("{name}_{publisher}"));
-    }
-    let (fam, _) = id.split_once('!')?;
-    // A Store family always ends in its publisher's hash.
-    fam.contains('_').then(|| fam.to_string())
 }
 
 /// What a badge says; nothing for none.
@@ -83,14 +48,6 @@ pub fn label(n: usize) -> Option<String> {
         n if n > MAX_SHOWN => Some(format!("{MAX_SHOWN}+")),
         n => Some(n.to_string()),
     }
-}
-
-/// What an app's button carries: its number, or a plain dot (no text) when
-/// one of its windows asks for attention and nothing can be counted (Teams:
-/// its number goes to the taskbar's overlay icon and it leaves nothing in
-/// Windows' notification centre, but its window does flash).
-pub fn mark(n: usize, flashing: bool) -> Option<String> {
-    label(n).or_else(|| flashing.then(String::new))
 }
 
 #[cfg(test)]
@@ -124,37 +81,60 @@ mod tests {
     }
 
     #[test]
-    fn a_flashing_app_with_nothing_counted_gets_a_dot() {
-        assert_eq!(mark(0, false), None);
-        assert_eq!(mark(0, true).as_deref(), Some(""));
-        assert_eq!(mark(3, true).as_deref(), Some("3"));
-        assert_eq!(mark(3, false).as_deref(), Some("3"));
+    fn reused_windows_ids_do_not_hide_another_apps_notification() {
+        let mut b = Badges::default();
+        b.update(&[note(7, "mail")]);
+        b.saw(&["mail".into()]);
+        b.update(&[note(7, "chat")]);
+        assert_eq!(b.count(&["chat".into()]), 1);
     }
 
     #[test]
-    fn the_bigger_of_app_number_and_notifications_wins() {
+    fn duplicate_records_and_aliases_do_not_inflate_badges() {
         let mut b = Badges::default();
-        b.update(&[note(1, "Teams!App"), note(2, "teams!app"), note(3, "Mail")]);
-        b.set_apps(HashMap::from([("teams!app".to_string(), 7), ("xbox!app".to_string(), 0)]));
-        assert_eq!(b.count(&["teams!app".into()]), 7);
-        assert_eq!(b.count(&["xbox!app".into()]), 0);
-        b.set_apps(HashMap::from([("teams!app".to_string(), 0)]));
-        assert_eq!(b.count(&["teams!app".into()]), 2);
+        b.update(&[note(1, "Mail"), note(1, "MAIL"), note(2, "mail")]);
+        assert_eq!(b.count(&["mail".into(), "mail".into()]), 2);
+    }
+
+    #[test]
+    fn unknown_app_ids_do_not_match_an_empty_window_id() {
+        let mut b = Badges::default();
+        b.update(&[note(1, ""), note(2, "Mail")]);
+        assert_eq!(b.count(&["".into(), "mail".into()]), 1);
+        b.saw(&["".into()]);
         assert_eq!(b.count(&["mail".into()]), 1);
     }
 
     #[test]
-    fn store_apps_match_by_package_too() {
-        assert_eq!(package_family(r"C:\Program Files\WindowsApps\MSTeams_26334.1703.5459.7547_x64__8wekyb3d8bbwe\ms-teams.exe").as_deref(), Some("msteams_8wekyb3d8bbwe"));
-        assert_eq!(package_family("MSTeams_8wekyb3d8bbwe!MSTeams").as_deref(), Some("msteams_8wekyb3d8bbwe"));
-        assert_eq!(package_family("Telegram.TelegramDesktop"), None);
-        assert_eq!(package_family(r"C:\Apps\x.exe"), None);
+    fn refreshing_a_seen_item_retains_its_state_after_a_case_change() {
         let mut b = Badges::default();
-        b.update(&[note(1, "MSTeams_8wekyb3d8bbwe!MSTeams")]);
-        let window = [r"c:\program files\windowsapps\msteams_26334.1703.5459.7547_x64__8wekyb3d8bbwe\ms-teams.exe".to_string()];
-        assert_eq!(b.count(&window), 1);
-        b.set_apps(HashMap::from([("msteams_8wekyb3d8bbwe!msteams".to_string(), 5)]));
-        assert_eq!(b.count(&window), 5);
-        assert_eq!(b.count(&["other_hash!app".into()]), 0);
+        b.update(&[note(1, "Mail")]);
+        b.saw(&["mail".into()]);
+        let mut changed = note(1, "MAIL");
+        changed.title = "Updated".into();
+        b.update(&[changed]);
+        assert_eq!(b.count(&["mail".into()]), 0);
+    }
+
+    #[test]
+    fn opening_a_group_only_clears_notifications_for_its_own_ids() {
+        let mut b = Badges::default();
+        let group = ["client".into(), "client!mail".into()];
+        b.update(&[note(1, "client"), note(2, "Client!Mail"), note(3, "other")]);
+        assert_eq!(b.count(&group), 2);
+        b.saw(&group);
+        assert_eq!(b.count(&group), 0);
+        assert_eq!(b.count(&["other".into()]), 1);
+    }
+
+    #[test]
+    fn an_id_can_be_unread_again_after_it_leaves_the_snapshot() {
+        let mut b = Badges::default();
+        let mail = ["mail".into()];
+        b.update(&[note(2, "mail")]);
+        b.saw(&mail);
+        b.update(&[note(3, "chat")]);
+        b.update(&[note(2, "mail"), note(3, "chat")]);
+        assert_eq!(b.count(&mail), 1);
     }
 }

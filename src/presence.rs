@@ -1,22 +1,37 @@
 //! Whether the island should be hidden, slim or normal, and hover dwell.
 //! Pure logic; the Win32 side lives in `app.rs`.
 
-use crate::config::{Dodge, Idle, IslandCfg};
+use crate::config::{Dodge, Idle, IslandCfg, OpenOn};
 use crate::layout::{RectI, SizeClass};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Presence {
     /// Not shown at all (fullscreen app, with `hide_in_fullscreen`).
     Hidden,
+    /// A fullscreen app is open, but `fullscreen_clock` keeps the clock pill visible.
+    FullscreenClock,
     /// A thin line at the top edge (a maximized window is under the island).
     Slim,
     Normal,
 }
 
+impl Presence {
+    /// Whether fullscreen suppression is active: no popups, hover-expand or
+    /// volume-key capture (both `Hidden` and clock-only `FullscreenClock`).
+    pub fn blocks_island(self) -> bool {
+        matches!(self, Presence::Hidden | Presence::FullscreenClock)
+    }
+}
+
 /// Decides how the island shows given what is on its monitor.
 pub fn presence(fullscreen: bool, maximized: bool, cfg: &IslandCfg) -> Presence {
-    if fullscreen && cfg.hide_in_fullscreen {
-        return Presence::Hidden;
+    if fullscreen {
+        if cfg.fullscreen_clock {
+            return Presence::FullscreenClock;
+        }
+        if cfg.hide_in_fullscreen {
+            return Presence::Hidden;
+        }
     }
     if (fullscreen || maximized) && cfg.dodge == Dodge::Slim {
         return Presence::Slim;
@@ -24,26 +39,55 @@ pub fn presence(fullscreen: bool, maximized: bool, cfg: &IslandCfg) -> Presence 
     Presence::Normal
 }
 
-/// Whether the cursor poll runs. Normally only while the island shows; but
-/// when it follows the pointer over several screens and a fullscreen app
-/// hides it, the poll must go on, or it never sees the pointer reach a free
-/// screen and stays hidden.
-pub fn needs_poll(paused: bool, presence: Presence, follows_pointer: bool, screens: usize) -> bool {
-    !paused && (presence != Presence::Hidden || (follows_pointer && screens > 1))
-}
-
 /// The size the island takes while closed; `live` is whether something
 /// (music) is going on, and `music_line` keeps the thin line through it.
 /// `dots` is whether a Claude session has a dot to show: those need the pill.
-pub fn rest_size(presence: Presence, live: bool, idle: Idle, music_line: bool, dots: bool) -> SizeClass {
+pub fn rest_size(presence: Presence, live: bool, idle: Idle, music_line: bool, music_title: bool, dots: bool) -> SizeClass {
+    if presence == Presence::FullscreenClock {
+        return SizeClass::Idle;
+    }
     if dots && presence != Presence::Slim {
-        return SizeClass::Collapsed;
+        return if live && music_title && !music_line { SizeClass::Music } else { SizeClass::Collapsed };
     }
     match (presence, live, idle) {
-        (Presence::Slim, _, _) | (_, false, Idle::Line) => SizeClass::Slim,
+        (Presence::Slim, _, _) | (_, false, Idle::Line | Idle::Hidden) => SizeClass::Slim,
         (_, true, _) if music_line => SizeClass::Slim,
+        (_, true, _) if music_title => SizeClass::Music,
         (_, false, Idle::Clock) => SizeClass::Idle,
         _ => SizeClass::Collapsed,
+    }
+}
+
+/// Whether the island in `size` is not drawn at all: nothing is going on
+/// (`live`) and that should show nothing. Its window stays where the thin
+/// line is, so pointing there opens it.
+pub fn unseen(size: SizeClass, live: bool, idle: Idle) -> bool {
+    size == SizeClass::Slim && !live && idle == Idle::Hidden
+}
+
+pub fn opens_on_hover(open_on: OpenOn) -> bool {
+    open_on == OpenOn::Hover
+}
+
+/// An invisible island must never take a click meant for the window below.
+pub fn closed_click_through(open_on: OpenOn, has_popup: bool, idle_hidden: bool) -> bool {
+    idle_hidden || (!has_popup && opens_on_hover(open_on))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ToggleDecision {
+    Expand,
+    Collapse,
+    Ignore,
+}
+
+pub fn toggle_action(is_open: bool, paused: bool) -> ToggleDecision {
+    if paused {
+        ToggleDecision::Ignore
+    } else if is_open {
+        ToggleDecision::Collapse
+    } else {
+        ToggleDecision::Expand
     }
 }
 
@@ -89,9 +133,33 @@ pub fn hover_zone(window: RectI, monitor_top: i32) -> RectI {
     RectI { top: monitor_top.min(window.top), ..window }
 }
 
+/// The area that counts as "on" the closed island. At the screen's top edge
+/// that is the island: the edge stops the pointer on it. Below a bar
+/// (`area_top` lower than `monitor_top`) nothing stops it there, and the slim
+/// line is a few px tall, so the strip runs from the bar's edge (`clear` px
+/// up) to at least `catch` px below the island's top.
+pub fn catch_zone(island: RectI, area_top: i32, monitor_top: i32, clear: i32, catch: i32) -> RectI {
+    if area_top <= monitor_top {
+        return island;
+    }
+    RectI { top: area_top - clear, bottom: island.bottom.max(area_top + catch), ..island }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn below_a_bar_the_closed_island_catches_the_pointer_in_a_taller_strip() {
+        let line = RectI { left: 900, top: 53, right: 1020, bottom: 57 };
+        // At the screen's top edge the edge stops the pointer: the island as it is.
+        assert_eq!(catch_zone(line, 0, 0, 5, 35), line);
+        // Below a bar: from the bar's edge down to `catch` below it.
+        assert_eq!(catch_zone(line, 53, 0, 5, 35), RectI { top: 48, bottom: 88, ..line });
+        // An island taller than that keeps its own height.
+        let tall = RectI { bottom: 120, ..line };
+        assert_eq!(catch_zone(tall, 53, 0, 5, 35), RectI { top: 48, ..tall });
+    }
 
     fn cfg(hide: bool, dodge: Dodge) -> IslandCfg {
         IslandCfg { hide_in_fullscreen: hide, dodge, ..IslandCfg::default() }
@@ -103,19 +171,20 @@ mod tests {
     }
 
     #[test]
-    fn fullscreen_without_hide_falls_back_to_dodge() {
-        assert_eq!(presence(true, false, &cfg(false, Dodge::Slim)), Presence::Slim);
-        assert_eq!(presence(true, false, &cfg(false, Dodge::Off)), Presence::Normal);
+    fn fullscreen_clock_keeps_the_clock_pill_even_when_hidden_in_fullscreen() {
+        let c = IslandCfg { hide_in_fullscreen: true, fullscreen_clock: true, dodge: Dodge::Slim, ..IslandCfg::default() };
+        assert_eq!(presence(true, false, &c), Presence::FullscreenClock);
+        assert_eq!(rest_size(Presence::FullscreenClock, true, Idle::Hidden, true, true, false), SizeClass::Idle);
+        assert!(Presence::FullscreenClock.blocks_island());
+        assert!(Presence::Hidden.blocks_island());
+        assert!(!Presence::Slim.blocks_island());
+        assert!(!Presence::Normal.blocks_island());
     }
 
     #[test]
-    fn hidden_by_fullscreen_it_still_watches_the_pointer_when_following_it() {
-        assert!(needs_poll(false, Presence::Hidden, true, 2));
-        assert!(!needs_poll(false, Presence::Hidden, true, 1));
-        assert!(!needs_poll(false, Presence::Hidden, false, 2));
-        assert!(!needs_poll(true, Presence::Hidden, true, 2));
-        assert!(!needs_poll(true, Presence::Normal, true, 2));
-        assert!(needs_poll(false, Presence::Slim, false, 1));
+    fn fullscreen_without_hide_falls_back_to_dodge() {
+        assert_eq!(presence(true, false, &cfg(false, Dodge::Slim)), Presence::Slim);
+        assert_eq!(presence(true, false, &cfg(false, Dodge::Off)), Presence::Normal);
     }
 
     #[test]
@@ -142,29 +211,57 @@ mod tests {
 
     #[test]
     fn with_nothing_going_on_the_empty_pill_goes() {
-        assert_eq!(rest_size(Presence::Normal, false, Idle::Clock, false, false), SizeClass::Idle);
-        assert_eq!(rest_size(Presence::Normal, false, Idle::Line, false, false), SizeClass::Slim);
-        assert_eq!(rest_size(Presence::Normal, false, Idle::Pill, false, false), SizeClass::Collapsed);
-        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, false, false), SizeClass::Collapsed);
-        assert_eq!(rest_size(Presence::Slim, true, Idle::Clock, false, false), SizeClass::Slim);
+        assert_eq!(rest_size(Presence::Normal, false, Idle::Clock, false, false, false), SizeClass::Idle);
+        assert_eq!(rest_size(Presence::Normal, false, Idle::Line, false, false, false), SizeClass::Slim);
+        assert_eq!(rest_size(Presence::Normal, false, Idle::Pill, false, false, false), SizeClass::Collapsed);
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, false, false, false), SizeClass::Collapsed);
+        assert_eq!(rest_size(Presence::Slim, true, Idle::Clock, false, false, false), SizeClass::Slim);
+    }
+
+    #[test]
+    fn hidden_leaves_nothing_on_the_screen_while_nothing_plays() {
+        let seen = |presence, live, music_line| !unseen(rest_size(presence, live, Idle::Hidden, music_line, false, false), live, Idle::Hidden);
+        assert!(!seen(Presence::Normal, false, false));
+        assert!(!seen(Presence::Slim, false, false), "over a maximised window too");
+        // With music on it shows as its other settings say: the pill, or the line.
+        assert!(seen(Presence::Normal, true, false));
+        assert!(seen(Presence::Slim, true, false), "the thin line over a maximised window");
+        assert!(seen(Presence::Normal, true, true), "the thin line while music plays");
+        // Open and popups are always drawn, and the plain thin line too.
+        assert!(!unseen(SizeClass::Expanded, false, Idle::Hidden) && !unseen(SizeClass::Popup, false, Idle::Hidden));
+        assert!(!unseen(SizeClass::Slim, false, Idle::Line));
     }
 
     #[test]
     fn music_can_keep_the_thin_line() {
-        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, true, false), SizeClass::Slim);
-        assert_eq!(rest_size(Presence::Normal, true, Idle::Clock, true, false), SizeClass::Slim);
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, true, false, false), SizeClass::Slim);
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Clock, true, false, false), SizeClass::Slim);
         // Without music the idle choice still decides.
-        assert_eq!(rest_size(Presence::Normal, false, Idle::Clock, true, false), SizeClass::Idle);
-        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, false, false), SizeClass::Collapsed);
+        assert_eq!(rest_size(Presence::Normal, false, Idle::Clock, true, false, false), SizeClass::Idle);
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, false, false, false), SizeClass::Collapsed);
+    }
+
+    #[test]
+    fn music_can_show_its_title_on_a_wider_closed_island() {
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Clock, false, true, false), SizeClass::Music);
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Pill, false, true, false), SizeClass::Music);
+        // The thin line, asked for, still wins; and without music nothing changes.
+        assert_eq!(rest_size(Presence::Normal, true, Idle::Clock, true, true, false), SizeClass::Slim);
+        assert_eq!(rest_size(Presence::Normal, false, Idle::Pill, false, true, false), SizeClass::Collapsed);
+        assert_eq!(rest_size(Presence::Slim, true, Idle::Clock, false, true, false), SizeClass::Slim);
     }
 
     #[test]
     fn claude_dots_bring_the_pill_back() {
-        assert_eq!(rest_size(Presence::Normal, false, Idle::Clock, false, true), SizeClass::Collapsed);
-        assert_eq!(rest_size(Presence::Normal, false, Idle::Line, false, true), SizeClass::Collapsed);
-        assert_eq!(rest_size(Presence::Normal, true, Idle::Line, true, true), SizeClass::Collapsed);
-        // Dodging a maximized window still wins: the line shows them.
-        assert_eq!(rest_size(Presence::Slim, false, Idle::Clock, false, true), SizeClass::Slim);
+        let size = |presence, live, idle, line, title| rest_size(presence, live, idle, line, title, true);
+        assert_eq!(size(Presence::Normal, false, Idle::Clock, false, false), SizeClass::Collapsed);
+        assert_eq!(size(Presence::Normal, false, Idle::Line, false, false), SizeClass::Collapsed);
+        assert_eq!(size(Presence::Normal, true, Idle::Line, true, false), SizeClass::Collapsed);
+        // The wider island has room for the title and them.
+        assert_eq!(size(Presence::Normal, true, Idle::Clock, false, true), SizeClass::Music);
+        // Dodging a maximized window still wins, and so does a fullscreen app's clock.
+        assert_eq!(size(Presence::Slim, false, Idle::Clock, false, false), SizeClass::Slim);
+        assert_eq!(size(Presence::FullscreenClock, true, Idle::Clock, false, true), SizeClass::Idle);
     }
 
     #[test]
@@ -172,6 +269,33 @@ mod tests {
         assert_eq!(presence(false, true, &cfg(true, Dodge::Slim)), Presence::Slim);
         assert_eq!(presence(false, true, &cfg(true, Dodge::Off)), Presence::Normal);
         assert_eq!(presence(false, false, &cfg(true, Dodge::Slim)), Presence::Normal);
+    }
+
+    #[test]
+    fn pointing_at_the_island_only_opens_it_in_hover_mode() {
+        assert!(opens_on_hover(OpenOn::Hover));
+        assert!(!opens_on_hover(OpenOn::Click));
+    }
+
+    #[test]
+    fn only_a_visible_click_target_takes_clicks() {
+        for (mode, popup, through) in [
+            (OpenOn::Hover, false, true),
+            (OpenOn::Hover, true, false),
+            (OpenOn::Click, false, false),
+            (OpenOn::Click, true, false),
+        ] {
+            assert_eq!(closed_click_through(mode, popup, false), through);
+            assert!(closed_click_through(mode, popup, true), "hidden or paused");
+        }
+    }
+
+    #[test]
+    fn the_key_opens_or_closes_the_island_unless_paused() {
+        assert_eq!(toggle_action(false, false), ToggleDecision::Expand);
+        assert_eq!(toggle_action(true, false), ToggleDecision::Collapse);
+        assert_eq!(toggle_action(false, true), ToggleDecision::Ignore);
+        assert_eq!(toggle_action(true, true), ToggleDecision::Ignore);
     }
 
     #[test]

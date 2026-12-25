@@ -23,17 +23,38 @@ use crate::ui::hit::{Action, HitRegion};
 use crate::ui::painter::{Align, Painter, TextStyle};
 
 const GAP: f32 = 8.0;
-const DRIVES_W: f32 = 148.0;
-const TIMER_W: f32 = 132.0;
+/// The tab's width, as asked in #55: half for the weather, about a third for
+/// the drives, and the rest for the timer's compact list.
+const WEATHER_SHARE: f32 = 0.50;
+const DRIVES_SHARE: f32 = 0.31;
+/// Never narrower than this, so its list and ring still fit.
+const TIMER_MIN_W: f32 = 96.0;
+/// The timer's name above its list of minutes.
+const TIMER_HEAD: f32 = 28.0;
+/// A minute button is never shorter than this to click; a short island
+/// gets them two by two instead of in a list.
+const MINUTE_MIN_H: f32 = 22.0;
+const MINUTE_GAP: f32 = 4.0;
+/// The pause and stop buttons under the ring, and their distance from its middle.
+const TIMER_BUTTON: f32 = 32.0;
+const BUTTON_SPREAD: f32 = 19.0;
 const PAD: f32 = 14.0;
 const RADIUS: f32 = 16.0;
 const TILE_ALPHA: u8 = 0x12;
 const BUTTON_ALPHA: u8 = 0x1C;
+/// A drive's card: its corners, and the room beside its words.
+const CARD_RADIUS: f32 = 9.0;
+const CARD_SIDE: f32 = 10.0;
+const CARD_SIDE_NARROW: f32 = 4.0;
 const DRIVES_HEAD: f32 = 22.0;
 const TICK_MS: u32 = 1000;
 const FRESH_MS: u64 = 30 * 60_000;
 /// After a failure, opening the tab again tries once more.
 const RETRY_MS: u64 = 20_000;
+/// The places to choose from: the words above them, and one's row.
+const PLACES_HEAD: f32 = 24.0;
+const PLACE_ROW: f32 = 26.0;
+/// The countdown ring at most; a narrow tile gets a smaller one.
 const RING: f32 = 104.0;
 const RING_W: f32 = 6.0;
 const MINUTES: [u32; 4] = [5, 15, 25, 60];
@@ -48,10 +69,14 @@ const GLYPH_DONE: char = '\u{E73E}';
 pub enum WidgetAction {
     /// Type (another) place for the weather.
     EditPlace,
+    /// The weather is for this one of the places found.
+    ChoosePlace(usize),
     SwitchUnit,
     Start(u32),
     PauseOrGoOn,
     Stop,
+    /// Show this drive in File Explorer.
+    OpenDrive(char),
 }
 
 #[derive(Default)]
@@ -61,6 +86,9 @@ pub struct WidgetsPanel {
     units: TempUnit,
     field: Field,
     editing: bool,
+    /// The name being looked for, and the places that have it.
+    finding: Option<String>,
+    choices: Vec<String>,
     report: Option<Report>,
     trouble: Option<Trouble>,
     /// When the weather was last asked for, and whether an answer is due.
@@ -97,6 +125,47 @@ fn arc(cx: f32, cy: f32, r: f32, part: f32) -> Vec<Vector2> {
         .collect()
 }
 
+/// The weather, drives and timer side by side across `area` (#55).
+fn columns(area: RectF) -> (RectF, RectF, RectF) {
+    let room = area.w - 2.0 * GAP;
+    let timer_w = (room * (1.0 - WEATHER_SHARE - DRIVES_SHARE)).max(TIMER_MIN_W);
+    let drives_w = room * DRIVES_SHARE;
+    let weather = RectF { w: room - drives_w - timer_w, ..area };
+    let drives = RectF { x: weather.x + weather.w + GAP, w: drives_w, ..area };
+    let timer = RectF { x: drives.x + drives_w + GAP, w: timer_w, ..area };
+    (weather, drives, timer)
+}
+
+/// One column of minutes when each is tall enough to click, else two.
+fn minute_columns(inner: RectF) -> usize {
+    let n = MINUTES.len() as f32;
+    let one = (inner.h - TIMER_HEAD - (n - 1.0) * MINUTE_GAP) / n;
+    if one >= MINUTE_MIN_H { 1 } else { 2 }
+}
+
+/// The timer's minutes below its name: a list, or two by two on a short island.
+fn minute_rows(inner: RectF) -> Vec<RectF> {
+    let cols = minute_columns(inner);
+    let rows = MINUTES.len().div_ceil(cols) as f32;
+    let top = inner.y + TIMER_HEAD;
+    let w = (inner.w - (cols - 1) as f32 * MINUTE_GAP) / cols as f32;
+    let h = ((inner.h - TIMER_HEAD - (rows - 1.0) * MINUTE_GAP) / rows).max(0.0);
+    (0..MINUTES.len())
+        .map(|i| RectF { x: inner.x + (i % cols) as f32 * (w + MINUTE_GAP), y: top + (i / cols) as f32 * (h + MINUTE_GAP), w, h })
+        .collect()
+}
+
+/// The countdown ring: as big as it may be, with room below for its buttons.
+fn ring_size(inner: RectF) -> f32 {
+    RING.min(inner.w).min(inner.h - TIMER_BUTTON - GAP).max(0.0)
+}
+
+/// The rows of the places to choose from: as many as fit in `inner`.
+fn place_rows(n: usize, inner: RectF) -> Vec<RectF> {
+    let fit = ((inner.h - PLACES_HEAD) / PLACE_ROW).floor().max(1.0) as usize;
+    (0..n.min(fit)).map(|i| RectF { y: inner.y + PLACES_HEAD + i as f32 * PLACE_ROW, h: PLACE_ROW - MINUTE_GAP, ..inner }).collect()
+}
+
 /// Whether to ask for the weather again on opening the tab.
 fn stale(asked: Option<u64>, failed: bool, now: u64) -> bool {
     let keep = if failed { RETRY_MS } else { FRESH_MS };
@@ -131,6 +200,8 @@ impl WidgetsPanel {
 
     fn stop_editing(&mut self) {
         self.editing = false;
+        self.finding = None;
+        self.choices.clear();
         self.field.release();
     }
 
@@ -138,6 +209,9 @@ impl WidgetsPanel {
         let theme = p.theme.clone();
         p.round_rect(r, RADIUS, faint(theme.text, TILE_ALPHA));
         let inner = r.inset(PAD);
+        if !self.choices.is_empty() {
+            return self.draw_places(p, inner, &theme, hits);
+        }
         match &self.report {
             Some(w) if !self.editing => self.draw_report(p, inner, w, &theme, hits),
             _ => self.draw_ask(p, inner, &theme, hits),
@@ -173,12 +247,21 @@ impl WidgetsPanel {
         }
     }
 
+    /// Several places have the name typed: which one.
+    fn draw_places(&self, p: &mut Painter, r: RectF, theme: &Theme, hits: &mut Vec<HitRegion>) {
+        p.text(tr("Which one?"), RectF { h: 18.0, ..r }, &style(12.5, 600, theme.text));
+        for (i, (name, row)) in self.choices.iter().zip(place_rows(self.choices.len(), r)).enumerate() {
+            button(p, row, WidgetAction::ChoosePlace(i), hits);
+            p.text(name, RectF { x: row.x + 12.0, w: row.w - 24.0, ..row }, &style(11.5, 400, theme.text));
+        }
+    }
+
     /// No weather yet: ask for a place, or say what is going on.
     fn draw_ask(&self, p: &mut Painter, r: RectF, theme: &Theme, hits: &mut Vec<HitRegion>) {
         sky::draw(p, RectF { y: r.y + 4.0, h: 56.0, ..r }, Sky::Partly, true);
         let mid = |size, weight, color| TextStyle { align: Align::Center, ..style(size, weight, color) };
         p.text(tr("Weather"), RectF { y: r.y + 66.0, h: 20.0, ..r }, &mid(14.0, 600, theme.text));
-        let loading = self.waiting && !self.editing;
+        let loading = (self.waiting || self.finding.is_some()) && !self.editing;
         let note = match self.trouble {
             _ if loading => tr("Looking outside…"),
             _ if self.editing => tr("Press Enter to save"),
@@ -197,7 +280,7 @@ impl WidgetsPanel {
         hits.push(HitRegion { rect: f, action: Action::Widget(WidgetAction::EditPlace), drag: false });
     }
 
-    fn draw_drives(&self, p: &mut Painter, r: RectF) {
+    fn draw_drives(&self, p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
         p.round_rect(r, RADIUS, faint(theme.text, TILE_ALPHA));
         let inner = r.inset(PAD);
@@ -211,61 +294,80 @@ impl WidgetsPanel {
             p.text(&trf("+{} more", &[&left_out]), head, &right);
         }
         for (d, cell) in self.drives.iter().zip(&cells) {
-            let top = cell.y + (cell.h - LINE_H) / 2.0;
-            let line = RectF { y: top, h: 16.0, ..*cell };
             let wide = cell.w == inner.w;
+            let card = drives::card(*cell);
+            p.round_rect(card, CARD_RADIUS, faint(theme.text, BUTTON_ALPHA));
+            hits.push(HitRegion { rect: card, action: Action::Widget(WidgetAction::OpenDrive(d.letter)), drag: false });
+            let side = if wide { CARD_SIDE } else { CARD_SIDE_NARROW };
+            let top = card.y + (card.h - LINE_H) / 2.0;
+            let line = RectF { x: card.x + side, y: top, w: card.w - 2.0 * side, h: 16.0 };
             let name = if wide { trf("Drive {}", &[&d.letter]) } else { d.letter.to_string() };
             let free = if wide { trf("{} free", &[&d.free]) } else { d.free.clone() };
             p.text(&name, line, &style(11.5, 400, theme.text));
             p.text(&free, line, &right);
-            p.progress(RectF { y: top + LINE_H - 5.0, h: 4.0, ..*cell }, d.value, theme.accent);
+            p.progress(RectF { y: top + LINE_H - 6.0, h: 4.0, ..line }, d.value, theme.accent);
         }
     }
 
     fn draw_timer(&self, p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
+        if self.timer.state == State::Idle {
+            return self.draw_minutes(p, r, hits);
+        }
         let theme = p.theme.clone();
         p.round_rect(r, RADIUS, faint(theme.text, TILE_ALPHA));
         let inner = r.inset(PAD);
         let mid = |size, weight, color| TextStyle { align: Align::Center, ..style(size, weight, color) };
-        if self.timer.state == State::Idle {
-            p.text(tr("Timer"), RectF { h: 18.0, ..inner }, &mid(13.0, 600, theme.text));
-            let (w, h) = ((inner.w - GAP) / 2.0, (inner.h - 28.0 - GAP) / 2.0);
-            for (i, m) in MINUTES.into_iter().enumerate() {
-                let (col, row) = ((i % 2) as f32, (i / 2) as f32);
-                let b = RectF { x: inner.x + col * (w + GAP), y: inner.y + 28.0 + row * (h + GAP), w, h };
-                p.round_rect(b, 14.0, faint(theme.text, BUTTON_ALPHA));
-                p.text(&m.to_string(), RectF { y: b.y + b.h / 2.0 - 20.0, h: 24.0, ..b }, &mid(18.0, 600, theme.text));
-                p.text(tr("min"), RectF { y: b.y + b.h / 2.0 + 3.0, h: 14.0, ..b }, &mid(10.5, 400, theme.subtext));
-                hits.push(HitRegion { rect: b, action: Action::Widget(WidgetAction::Start(m)), drag: false });
-            }
-            return;
-        }
         let now = now_ms();
         let done = self.timer.state == State::Done;
-        let (cx, cy) = (inner.x + inner.w / 2.0, inner.y + RING / 2.0 + 2.0);
-        let radius = (RING - RING_W) / 2.0;
+        let ring = ring_size(inner);
+        let (cx, cy) = (inner.x + inner.w / 2.0, inner.y + ring / 2.0 + 2.0);
+        let radius = (ring - RING_W) / 2.0;
         p.stroke(&arc(cx, cy, radius, 1.0), RING_W, faint(theme.accent, if done { 0xFF } else { 0x30 }));
         if !done && self.timer.fraction(now) > 0.0 {
             p.stroke(&arc(cx, cy, radius, self.timer.fraction(now)), RING_W, theme.accent);
         }
-        let face = RectF { x: cx - RING / 2.0, y: cy - 16.0, w: RING, h: 32.0 };
+        let face = RectF { x: cx - ring / 2.0, y: cy - 16.0, w: ring, h: 32.0 };
+        // A smaller ring takes smaller numbers.
+        let k = ring / RING;
         if done {
-            p.text(tr("Time's up"), face, &mid(14.0, 600, theme.text));
+            p.text(tr("Time's up"), face, &mid(14.0 * k.max(0.85), 600, theme.text));
         } else {
             let left = self.timer.left(now).unwrap_or(0);
-            p.text(&left_text(left), face, &TextStyle { mono: true, ..mid(if left > 3_600_000 { 16.0 } else { 20.0 }, 600, theme.text) });
+            let size = if left > 3_600_000 { 16.0 } else { 20.0 } * k.max(0.75);
+            p.text(&left_text(left), face, &TextStyle { mono: true, ..mid(size, 600, theme.text) });
         }
-        let y = inner.y + inner.h - 32.0;
-        let b = |x: f32| RectF { x: x - 16.0, y, w: 32.0, h: 32.0 };
+        let y = inner.y + inner.h - TIMER_BUTTON;
+        let b = |x: f32| RectF { x: x - TIMER_BUTTON / 2.0, y, w: TIMER_BUTTON, h: TIMER_BUTTON };
         if done {
             button(p, b(cx), WidgetAction::Stop, hits);
             p.icon(GLYPH_DONE, b(cx), 13.0, theme.text);
         } else {
             let running = matches!(self.timer.state, State::Running { .. });
-            button(p, b(cx - 22.0), WidgetAction::PauseOrGoOn, hits);
-            p.icon(if running { GLYPH_PAUSE } else { GLYPH_PLAY }, b(cx - 22.0), 13.0, theme.text);
-            button(p, b(cx + 22.0), WidgetAction::Stop, hits);
-            p.icon(GLYPH_STOP, b(cx + 22.0), 12.0, theme.text);
+            button(p, b(cx - BUTTON_SPREAD), WidgetAction::PauseOrGoOn, hits);
+            p.icon(if running { GLYPH_PAUSE } else { GLYPH_PLAY }, b(cx - BUTTON_SPREAD), 13.0, theme.text);
+            button(p, b(cx + BUTTON_SPREAD), WidgetAction::Stop, hits);
+            p.icon(GLYPH_STOP, b(cx + BUTTON_SPREAD), 12.0, theme.text);
+        }
+    }
+
+    /// No timer running: its name, and the minutes to start one, in a list.
+    fn draw_minutes(&self, p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
+        let theme = p.theme.clone();
+        p.round_rect(r, RADIUS, faint(theme.text, TILE_ALPHA));
+        let inner = r.inset(PAD);
+        let mid = |size, weight, color| TextStyle { align: Align::Center, ..style(size, weight, color) };
+        p.text(tr("Timer"), RectF { h: 18.0, ..inner }, &mid(13.0, 600, theme.text));
+        let list = minute_columns(inner) == 1;
+        for (m, b) in MINUTES.into_iter().zip(minute_rows(inner)) {
+            p.round_rect(b, (b.h / 2.0).min(14.0), faint(theme.text, BUTTON_ALPHA));
+            if list {
+                p.text(&format!("{m} {}", tr("min")), b, &mid(13.0, 600, theme.text));
+            } else {
+                // Too narrow for "5 min" on one line: the number over the word.
+                p.text(&m.to_string(), RectF { y: b.y + b.h / 2.0 - 17.0, h: 20.0, ..b }, &mid(15.0, 600, theme.text));
+                p.text(tr("min"), RectF { y: b.y + b.h / 2.0 + 2.0, h: 14.0, ..b }, &mid(10.0, 400, theme.subtext));
+            }
+            hits.push(HitRegion { rect: b, action: Action::Widget(WidgetAction::Start(m)), drag: false });
         }
     }
 
@@ -278,7 +380,7 @@ impl WidgetsPanel {
                 self.asked = None;
                 self.ask(ctx);
             }
-            Err(e) => log::debug(&e),
+            Err(e) => log::debug(&e.to_string()),
         }
     }
 }
@@ -299,11 +401,9 @@ impl Panel for WidgetsPanel {
     }
 
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
-        let weather = RectF { w: area.w - DRIVES_W - TIMER_W - 2.0 * GAP, ..area };
-        let drives = RectF { x: weather.x + weather.w + GAP, w: DRIVES_W, ..area };
-        let timer = RectF { x: drives.x + DRIVES_W + GAP, w: TIMER_W, ..area };
+        let (weather, drives, timer) = columns(area);
         self.draw_weather(p, weather, hits);
-        self.draw_drives(p, drives);
+        self.draw_drives(p, drives, hits);
         self.draw_timer(p, timer, hits);
     }
 
@@ -312,17 +412,25 @@ impl Panel for WidgetsPanel {
         match a {
             WidgetAction::EditPlace => {
                 if !self.editing {
+                    self.finding = None;
+                    self.choices.clear();
                     self.editing = true;
                     self.field.text.clear();
                 }
                 self.field.focus(ctx.hwnd);
+            }
+            WidgetAction::ChoosePlace(i) => {
+                if let Some(name) = self.choices.get(*i).cloned() {
+                    self.choices.clear();
+                    self.save_place(name, ctx);
+                }
             }
             WidgetAction::SwitchUnit => {
                 let country = self.report.as_ref().map_or("", |r| r.country.as_str());
                 let to = if weather::fahrenheit(self.units, country) { TempUnit::Celsius } else { TempUnit::Fahrenheit };
                 match save_key("widgets", "units", &toml_string(to.name())) {
                     Ok(_) => self.units = to,
-                    Err(e) => log::debug(&e),
+                    Err(e) => log::debug(&e.to_string()),
                 }
             }
             WidgetAction::Start(m) => {
@@ -334,12 +442,26 @@ impl Panel for WidgetsPanel {
                 timer::wait(self.timer, ctx.tx.clone());
             }
             WidgetAction::Stop => self.timer = self.timer.stop(),
+            WidgetAction::OpenDrive(letter) => {
+                crate::controls::system::open(&drives::root(*letter));
+                ctx.tx.send(AppEvent::CloseIsland);
+            }
         }
         true
     }
 
-    fn on_event(&mut self, e: &AppEvent, _ctx: &mut Ctx) -> bool {
+    fn on_event(&mut self, e: &AppEvent, ctx: &mut Ctx) -> bool {
         match e {
+            AppEvent::Places { asked, names } if self.finding.as_ref() == Some(asked) => {
+                self.finding = None;
+                if names.len() > 1 {
+                    self.choices = names.clone();
+                } else {
+                    // The only one, or none: the weather's answer says so.
+                    self.save_place(asked.clone(), ctx);
+                }
+                true
+            }
             AppEvent::Weather { place, answer } if *place == self.place => {
                 self.waiting = false;
                 match answer {
@@ -376,8 +498,12 @@ impl Panel for WidgetsPanel {
             '\r' => {
                 let text = self.field.text.trim().to_string();
                 self.stop_editing();
-                if !text.is_empty() {
+                if text.contains(',') {
+                    // Said which one already.
                     self.save_place(text, ctx);
+                } else if !text.is_empty() {
+                    self.finding = Some(text.clone());
+                    weather::find(text, ctx.tx.clone());
                 }
             }
             '\u{1b}' => self.stop_editing(),
@@ -398,6 +524,84 @@ impl Panel for WidgetsPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_drive_shown_has_a_card_that_opens_it() {
+        for n in [1usize, 4, 8] {
+            let mut w = WidgetsPanel::new();
+            w.drives = (0..n).map(|i| Drive { letter: char::from(b'C' + i as u8), free: "812 GB".into(), value: 0.5 }).collect();
+            let mut hits = Vec::new();
+            crate::ui::painter::shot::take(&format!("drives-{n}"), 528, 202, |p| w.draw(p, RectF { x: 0.0, y: 0.0, w: 528.0, h: 202.0 }, &mut hits));
+            let opens: Vec<char> = hits.iter().filter_map(|h| if let Action::Widget(WidgetAction::OpenDrive(c)) = h.action { Some(c) } else { None }).collect();
+            assert_eq!(opens, w.drives.iter().map(|d| d.letter).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn the_widgets_share_the_tab_half_weather_a_third_drives_and_the_timer_the_rest() {
+        // #55: weather ~50%, drives 30-35%, timers 15-20%.
+        let area = RectF { x: 10.0, y: 0.0, w: 528.0, h: 200.0 };
+        let (w, d, t) = super::columns(area);
+        let share = |r: RectF| r.w / (area.w - 2.0 * super::GAP);
+        assert!((share(w) - 0.50).abs() < 0.01, "weather {}", share(w));
+        assert!((0.30..=0.35).contains(&share(d)), "drives {}", share(d));
+        assert!((0.15..=0.20 + 0.001).contains(&share(t)), "timer {}", share(t));
+        assert!((w.x - area.x).abs() < 0.01 && (d.x - (w.x + w.w + super::GAP)).abs() < 0.01 && (t.x - (d.x + d.w + super::GAP)).abs() < 0.01);
+        assert!((t.x + t.w - (area.x + area.w)).abs() < 0.01, "fills the tab");
+    }
+
+    #[test]
+    fn the_timer_keeps_room_for_its_list_on_a_narrow_island() {
+        let (_, _, t) = super::columns(RectF { x: 0.0, y: 0.0, w: 420.0, h: 200.0 });
+        assert!(t.w >= super::TIMER_MIN_W);
+    }
+
+    #[test]
+    fn the_timer_minutes_are_a_compact_list_under_its_name() {
+        let inner = RectF { x: 0.0, y: 0.0, w: 80.0, h: 180.0 };
+        assert_eq!(super::minute_columns(inner), 1);
+        let rows = super::minute_rows(inner);
+        assert_eq!(rows.len(), super::MINUTES.len());
+        assert!(rows.iter().all(|r| r.w == inner.w && r.y >= inner.y + super::TIMER_HEAD));
+        assert!(rows.windows(2).all(|p| p[1].y > p[0].y + p[0].h - 0.01), "one under another");
+        assert!(rows.last().map(|r| r.y + r.h <= inner.y + inner.h + 0.01).unwrap());
+    }
+
+    #[test]
+    fn a_short_island_gets_the_minutes_two_by_two_big_enough_to_click() {
+        // The shortest open island (200 DIP) leaves the timer about 110 DIP.
+        let inner = RectF { x: 0.0, y: 0.0, w: 70.0, h: 110.0 };
+        assert_eq!(super::minute_columns(inner), 2);
+        let rows = super::minute_rows(inner);
+        assert_eq!(rows.len(), super::MINUTES.len());
+        assert!(rows.iter().all(|r| r.h >= super::MINUTE_MIN_H && r.w > 0.0), "{rows:?}");
+        assert!(rows.iter().all(|r| r.y + r.h <= inner.y + inner.h + 0.01 && r.x + r.w <= inner.x + inner.w + 0.01));
+        // Nothing goes below zero however little room there is.
+        let tiny = RectF { h: 20.0, ..inner };
+        assert!(super::minute_rows(tiny).iter().all(|r| r.h >= 0.0));
+        assert!(super::ring_size(tiny) >= 0.0);
+    }
+
+    #[test]
+    fn the_running_timer_ring_fits_its_narrower_tile() {
+        let inner = RectF { x: 0.0, y: 0.0, w: 80.0, h: 180.0 };
+        let ring = super::ring_size(inner);
+        assert!(ring <= inner.w && ring <= super::RING);
+        assert!(ring + super::TIMER_BUTTON + super::GAP <= inner.h, "room for its buttons");
+    }
+
+    #[test]
+    fn places_of_one_name_are_offered_as_rows_to_click() {
+        let mut w = WidgetsPanel::new();
+        w.choices = ["London, England, United Kingdom", "London, Ontario, Canada", "London, Kentucky, United States", "London, Ohio, United States", "London, Arkansas, United States", "London, Texas, United States", "London, California, United States"].map(String::from).to_vec();
+        let mut hits = Vec::new();
+        crate::ui::painter::shot::take("places", 528, 202, |p| w.draw(p, RectF { x: 0.0, y: 0.0, w: 528.0, h: 202.0 }, &mut hits));
+        let rows: Vec<(usize, RectF)> = hits.iter().filter_map(|h| if let Action::Widget(WidgetAction::ChoosePlace(i)) = h.action { Some((i, h.rect)) } else { None }).collect();
+        assert!(rows.len() >= 5, "{} rows", rows.len());
+        assert!(rows.iter().enumerate().all(|(n, (i, r))| n == *i && r.y + r.h <= 202.0 - PAD + 0.01));
+        // Even the shortest island offers more than one.
+        assert!(place_rows(7, RectF { x: 0.0, y: 0.0, w: 220.0, h: 110.0 }).len() >= 3);
+    }
 
     #[test]
     fn weather_is_asked_again_after_half_an_hour_or_sooner_after_a_failure() {

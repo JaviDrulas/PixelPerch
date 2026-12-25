@@ -65,6 +65,8 @@ pub enum SizeClass {
     /// Closed with nothing going on: just the time and the day.
     Idle,
     Collapsed,
+    /// Closed while music plays, wider for the song's title and artist.
+    Music,
     /// A brief small popup: an icon with a level or one word.
     Level,
     /// A brief popup with two lines of text (a notification).
@@ -73,7 +75,7 @@ pub enum SizeClass {
 }
 
 impl SizeClass {
-    pub const ALL: [SizeClass; 6] = [SizeClass::Slim, SizeClass::Idle, SizeClass::Collapsed, SizeClass::Level, SizeClass::Popup, SizeClass::Expanded];
+    pub const ALL: [SizeClass; 7] = [SizeClass::Slim, SizeClass::Idle, SizeClass::Collapsed, SizeClass::Music, SizeClass::Level, SizeClass::Popup, SizeClass::Expanded];
 
     pub fn is_popup(self) -> bool {
         matches!(self, SizeClass::Level | SizeClass::Popup)
@@ -86,6 +88,8 @@ const POPUP_SIZE: (f32, f32) = (380.0, 60.0);
 /// The idle island's body, without shoulders.
 const IDLE_WIDTH: f32 = 148.0;
 const IDLE_HEIGHT: f32 = 30.0;
+/// What the song's title and artist add to the closed island.
+pub const MUSIC_TITLE_W: f32 = 150.0;
 /// Open and narrower than this, the tabs' contents would overlap.
 pub const OPEN_WIDTH_MIN: f32 = 520.0;
 /// How thin and thick the thin line may be (DIP).
@@ -96,8 +100,21 @@ pub const SLIM_H_MAX: f32 = 12.0;
 pub fn island_size_dip(cfg: &IslandCfg, size: SizeClass) -> (f32, f32) {
     match size {
         SizeClass::Slim => (cfg.slim_w, cfg.slim_h.clamp(SLIM_H_MIN, SLIM_H_MAX)),
-        SizeClass::Idle => ((IDLE_WIDTH + 2.0 * shoulder_dip(cfg, size)).min(cfg.collapsed_w), IDLE_HEIGHT.min(cfg.collapsed_h)),
+        SizeClass::Idle => {
+            let scale = cfg.clock_scale();
+            let shoulders = 2.0 * shoulder_dip(cfg, size);
+            if scale <= 1.0 {
+                ((IDLE_WIDTH + shoulders).min(cfg.collapsed_w), IDLE_HEIGHT.min(cfg.collapsed_h))
+            } else {
+                // Scaled idle clock (#62) is allowed to grow past the default collapsed size,
+                // while staying within the open island's bounds.
+                let w = (IDLE_WIDTH * scale + shoulders).min(cfg.expanded_w.max(OPEN_WIDTH_MIN));
+                let h = (IDLE_HEIGHT * scale).min(cfg.expanded_h);
+                (w, h)
+            }
+        }
         SizeClass::Collapsed => (cfg.collapsed_w, cfg.collapsed_h),
+        SizeClass::Music => ((cfg.collapsed_w + MUSIC_TITLE_W).min(cfg.expanded_w.max(OPEN_WIDTH_MIN)), cfg.collapsed_h),
         SizeClass::Level | SizeClass::Popup => {
             let (w, h) = if size == SizeClass::Level { LEVEL_SIZE } else { POPUP_SIZE };
             ((w + 2.0 * shoulder_dip(cfg, size)).min(cfg.expanded_w), h)
@@ -117,6 +134,35 @@ pub fn island_rect(monitor: RectI, scale: f32, cfg: &IslandCfg, size: SizeClass)
     };
     let left = monitor.left + (monitor.width() - w) / 2;
     RectI { left, top, right: left + w, bottom: top + h }
+}
+
+/// Where the island may sit on `screen`: below a bar along the top (Windows'
+/// taskbar moved there, or our dock), which `work` (the screen's work area)
+/// leaves out, and `clear` px more, so a dock growing under the pointer
+/// can't cover it. Only the top changes, so the island stays centred (#18).
+pub fn below_top_bar(screen: RectI, work: RectI, clear: i32) -> RectI {
+    let held = work.top - screen.top;
+    // A bar is a strip; more than a quarter of the screen is something else.
+    if held > 0 && held <= screen.height() / 4 { RectI { top: work.top + clear, ..screen } } else { screen }
+}
+
+/// Gap kept below the closed island when it keeps room (DIP).
+const RESERVE_GAP_DIP: f32 = 4.0;
+
+/// The strip kept free at the top for the island (#28): the screen's width,
+/// down to the closed island's bottom and a small gap.
+pub fn reserved_strip(monitor: RectI, scale: f32, cfg: &IslandCfg) -> RectI {
+    let closed = island_rect(monitor, scale, cfg, SizeClass::Collapsed);
+    RectI { bottom: closed.bottom + (RESERVE_GAP_DIP * scale).round() as i32, ..monitor }
+}
+
+/// Where the island may sit. While it keeps room, the top of the work area
+/// is its own strip, so the island stays at the top of the screen.
+pub fn island_space(screen: RectI, work: Option<RectI>, clear: i32, keeping_room: bool) -> RectI {
+    match work {
+        Some(w) if !keeping_room => below_top_bar(screen, w, clear),
+        _ => screen,
+    }
 }
 
 /// The island's window: room for it at every size, so the window never
@@ -143,7 +189,7 @@ pub fn shoulder_dip(cfg: &IslandCfg, size: SizeClass) -> f32 {
 pub fn corner_radius(cfg: &IslandCfg, size: SizeClass, scale: f32) -> f32 {
     let (_, h) = island_size_dip(cfg, size);
     let r = match size {
-        SizeClass::Slim | SizeClass::Idle | SizeClass::Collapsed => cfg.radius_collapsed,
+        SizeClass::Slim | SizeClass::Idle | SizeClass::Collapsed | SizeClass::Music => cfg.radius_collapsed,
         SizeClass::Level | SizeClass::Popup | SizeClass::Expanded => cfg.radius_expanded,
     };
     r.min(h / 2.0) * scale
@@ -152,6 +198,22 @@ pub fn corner_radius(cfg: &IslandCfg, size: SizeClass, scale: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_island_starts_below_a_bar_at_the_top() {
+        let screen = RectI { left: 0, top: 0, right: 1920, bottom: 1080 };
+        // Windows' taskbar (or our dock) along the top holds 48 px.
+        let work = RectI { top: 48, ..screen };
+        // It stays `clear` px below, where a dock growing under the pointer can't cover it.
+        assert_eq!(below_top_bar(screen, work, 5), RectI { top: 53, ..screen });
+        // A bar at the bottom leaves the top alone.
+        assert_eq!(below_top_bar(screen, RectI { bottom: 1032, ..screen }, 5), screen);
+        // A work area that isn't a bar's (most of the screen) is ignored.
+        assert_eq!(below_top_bar(screen, RectI { top: 600, ..screen }, 5), screen);
+        // The island keeps the whole width: it stays centred on the screen.
+        let left_bar = RectI { left: 60, top: 48, ..screen };
+        assert_eq!(below_top_bar(screen, left_bar, 5), RectI { top: 53, ..screen });
+    }
     use crate::config::{IslandCfg, Shape};
 
     #[test]
@@ -204,12 +266,63 @@ mod tests {
     }
 
     #[test]
+    fn clock_size_scales_the_idle_island_and_clamps_out_of_range_values() {
+        let base = IslandCfg { shape: Shape::Floating, ..IslandCfg::default() };
+        // Default 100% and values below 100% clamp to 1.0 and keep default identity.
+        assert_eq!(IslandCfg { clock_size: 50.0, ..base.clone() }.clock_scale(), 1.0);
+        assert_eq!(island_size_dip(&IslandCfg { clock_size: 50.0, ..base.clone() }, SizeClass::Idle), (148.0, 30.0));
+        // 125% and 150% grow past default collapsed_w/collapsed_h without clipping.
+        let s125 = IslandCfg { clock_size: 125.0, ..base.clone() };
+        assert_eq!(island_size_dip(&s125, SizeClass::Idle), (185.0, 37.5));
+        assert!(island_size_dip(&s125, SizeClass::Idle).1 > s125.collapsed_h);
+        let s150 = IslandCfg { clock_size: 150.0, ..base.clone() };
+        assert_eq!(island_size_dip(&s150, SizeClass::Idle), (222.0, 45.0));
+        assert!(island_size_dip(&s150, SizeClass::Idle).0 > s150.collapsed_w);
+        assert!(island_size_dip(&s150, SizeClass::Idle).1 > s150.collapsed_h);
+        // Values above 150% clamp to 1.5.
+        assert_eq!(IslandCfg { clock_size: 250.0, ..base.clone() }.clock_scale(), 1.5);
+        assert_eq!(island_size_dip(&IslandCfg { clock_size: 250.0, ..base }, SizeClass::Idle), (222.0, 45.0));
+        // Hanging shape keeps both shoulders on top of the scaled body.
+        let hang150 = IslandCfg { shape: Shape::Hanging, clock_size: 150.0, ..IslandCfg::default() };
+        assert_eq!(island_size_dip(&hang150, SizeClass::Idle), (222.0 + 2.0 * SHOULDER_DIP, 45.0));
+    }
+
+    #[test]
     fn slim_hugs_top_edge_even_when_floating() {
         let m = RectI { left: 0, top: 0, right: 1920, bottom: 1080 };
         let cfg = IslandCfg::default();
         let r = island_rect(m, 1.25, &cfg, SizeClass::Slim);
         assert_eq!((r.width(), r.height(), r.top), (150, 8, 0));
         assert_eq!(corner_radius(&cfg, SizeClass::Slim, 1.25), 3.75);
+    }
+
+    #[test]
+    fn the_kept_room_is_the_screen_wide_strip_down_to_the_closed_island_and_a_gap() {
+        let m = RectI { left: -1920, top: 0, right: 0, bottom: 1080 };
+        let cfg = IslandCfg { shape: Shape::Floating, ..Default::default() };
+        let closed = island_rect(m, 1.5, &cfg, SizeClass::Collapsed);
+        let strip = reserved_strip(m, 1.5, &cfg);
+        assert_eq!((strip.left, strip.top, strip.right), (-1920, 0, 0));
+        assert_eq!(strip.bottom, closed.bottom + 6, "4 DIP gap at 150%");
+    }
+
+    #[test]
+    fn an_island_keeping_room_stays_at_the_top_of_its_own_strip() {
+        let screen = RectI { left: 0, top: 0, right: 1920, bottom: 1080 };
+        // The work area starts below the island's own strip.
+        let work = RectI { top: 50, ..screen };
+        assert_eq!(island_space(screen, Some(work), 6, true), screen);
+        assert_eq!(island_space(screen, Some(work), 6, false), RectI { top: 56, ..screen }, "another bar: below it");
+        assert_eq!(island_space(screen, None, 6, false), screen);
+    }
+
+    #[test]
+    fn the_closed_island_with_a_song_title_is_wider_but_never_wider_than_open() {
+        let cfg = IslandCfg::default();
+        assert_eq!(island_size_dip(&cfg, SizeClass::Music), (cfg.collapsed_w + MUSIC_TITLE_W, cfg.collapsed_h));
+        let narrow = IslandCfg { expanded_w: OPEN_WIDTH_MIN, collapsed_w: 500.0, ..cfg.clone() };
+        assert_eq!(island_size_dip(&narrow, SizeClass::Music).0, OPEN_WIDTH_MIN);
+        assert_eq!(corner_radius(&cfg, SizeClass::Music, 1.0), corner_radius(&cfg, SizeClass::Collapsed, 1.0));
     }
 
     #[test]

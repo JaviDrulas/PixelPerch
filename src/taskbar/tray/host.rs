@@ -23,9 +23,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use super::parse::{NIF_ICON, NIM_ADD, NIM_MODIFY, NIM_SETVERSION, TrayId, TrayMsg, parse_icon_query, parse_tray};
+use super::parse::{NIF_ICON, NIM_ADD, NIM_MODIFY, TrayId, TrayMsg, parse_icon_query, parse_tray};
 use super::store::{TrayIcon, TrayStore};
-use super::{held, settings};
+use super::held::{self, Finder, Whose};
 use super::wide_handle;
 use crate::events::{AppEvent, EventSender};
 use crate::layout::RectI;
@@ -65,8 +65,6 @@ struct Shared {
     rects: Mutex<Vec<(TrayId, RectI)>>,
     /// Set by `stop`; any other `WM_CLOSE` is not ours to act on.
     stopping: AtomicBool,
-    /// A look for icons we missed is on its way (see `catch_up`).
-    catching_up: AtomicBool,
     tx: EventSender,
 }
 
@@ -80,8 +78,12 @@ thread_local! {
 /// taken from Windows' taskbar, and then to answer when asked again. Several
 /// times: at sign-in everything starts at once, and slowly.
 const ADOPT_AFTER: [Duration; 4] = [Duration::from_secs(3), Duration::from_secs(5), Duration::from_secs(15), Duration::from_secs(40)];
-/// How long apps get to finish adding before a missed icon is looked for.
-const CATCH_UP_AFTER: Duration = Duration::from_secs(2);
+/// After that, how often the icons only Windows' taskbar is told about are
+/// checked: Explorer adds and removes its own (Bluetooth's) without us.
+const FOLLOW_EVERY: Duration = Duration::from_secs(5);
+/// Every how many of those looks other apps' icons are looked for too: they
+/// tell us themselves, so one only Explorer knows is rare, and slow to find.
+const EVERYONE: u32 = 6;
 /// How long Windows' taskbar gets to answer a passed-on message.
 const FORWARD_MS: u32 = 2000;
 /// `COPYDATASTRUCT::dwData` of an icon message.
@@ -108,7 +110,6 @@ impl TrayHost {
             store: Mutex::new(TrayStore::default()),
             rects: Mutex::new(Vec::new()),
             stopping: AtomicBool::new(false),
-            catching_up: AtomicBool::new(false),
             tx,
         });
         let (ready_tx, ready_rx) = mpsc::channel::<Result<isize, String>>();
@@ -145,13 +146,22 @@ impl TrayHost {
     pub fn adopt_missing_later(&self) {
         let (shared, hwnd) = (self.shared.clone(), self.hwnd);
         let spawned = std::thread::Builder::new().name("tray-held".into()).spawn(move || {
+            let mut finder = Finder::default();
             for wait in ADOPT_AFTER {
                 std::thread::sleep(wait);
                 if shared.stopping.load(Ordering::SeqCst) {
                     return;
                 }
-                adopt_missing(&shared);
+                adopt_missing(&shared, &mut finder);
                 ask_silent(&shared, HWND(hwnd as *mut _));
+            }
+            for look in 1u32.. {
+                std::thread::sleep(FOLLOW_EVERY);
+                if shared.stopping.load(Ordering::SeqCst) {
+                    return;
+                }
+                sweep_dead(&shared);
+                follow_explorer(&shared, HWND(hwnd as *mut _), &mut finder, whose_turn(look));
             }
         });
         if let Err(e) = spawned {
@@ -188,13 +198,11 @@ impl TrayHost {
         }
     }
 
-    /// Puts ours back in front if Windows' taskbar came above it. Icons
-    /// added meanwhile went to Windows' taskbar only, so they are looked for.
-    pub fn ensure_first(&self) {
+    /// Puts ours back in front if Windows' taskbar came above it; whether it
+    /// had to.
+    pub fn ensure_first(&self) -> bool {
         link_band(self.hwnd());
-        if come_first(self.hwnd()) {
-            catch_up(&self.shared, self.hwnd);
-        }
+        come_first(self.hwnd())
     }
 
     /// Drops the icons of a window that is gone; whether there were any.
@@ -205,7 +213,18 @@ impl TrayHost {
     /// Drops the icons of apps that ended without saying so (Windows'
     /// own taskbar waits for the pointer to find them); whether any went.
     pub fn remove_dead(&self) -> bool {
-        lock(&self.shared.store).remove_dead(|h| unsafe { IsWindow(Some(HWND(wide_handle(h) as *mut _))) }.as_bool())
+        remove_dead_in(&self.shared.store)
+    }
+}
+
+fn remove_dead_in(store: &Mutex<TrayStore<Arc<OwnedIcon>>>) -> bool {
+    lock(store).remove_dead(|h| h == 0 || unsafe { IsWindow(Some(HWND(wide_handle(h) as *mut _))) }.as_bool())
+}
+
+/// Drops tray icons whose owning window is gone and notifies the bar.
+fn sweep_dead(shared: &Shared) {
+    if remove_dead_in(&shared.store) {
+        shared.tx.send(AppEvent::TrayChanged);
     }
 }
 
@@ -226,7 +245,6 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Whether ours had to be put back in front.
 fn come_first(hwnd: HWND) -> bool {
     let first = unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }.ok();
     let behind = first != Some(hwnd);
@@ -275,48 +293,50 @@ fn ask_silent(shared: &Shared, hwnd: HWND) {
     }
 }
 
-/// Takes over, a little later, icons Windows' taskbar got while we didn't
-/// (the first look after start is `adopt_missing_later`). Once at a time.
-fn catch_up(shared: &Arc<Shared>, hwnd: isize) {
-    if shared.catching_up.swap(true, Ordering::SeqCst) {
-        return;
+/// Drops the taken icons Explorer let go of and takes any new ones.
+fn follow_explorer(shared: &Shared, hwnd: HWND, finder: &mut Finder, whose: Whose) {
+    let Some(explorer) = explorer::explorer_main_tray() else { return };
+    // Asked outside the lock: Explorer may be slow.
+    let adopted = lock(&shared.store).adopted();
+    let gone: Vec<TrayId> = adopted
+        .into_iter()
+        .filter(|&(id, hwnd, uid)| match id {
+            TrayId::Guid(g) => held::still_holds_guid(explorer, g) == Some(false),
+            TrayId::Window(..) => held::still_holds(explorer, hwnd, uid) == Some(false),
+        })
+        .map(|(id, ..)| id)
+        .collect();
+    if !gone.is_empty() && lock(&shared.store).drop_adopted(&gone) {
+        log::debug(&format!("tray: {} icon(s) Windows' taskbar let go of", gone.len()));
+        shared.tx.send(AppEvent::TrayChanged);
     }
-    let shared2 = shared.clone();
-    let spawned = std::thread::Builder::new().name("tray-catch-up".into()).spawn(move || {
-        std::thread::sleep(CATCH_UP_AFTER);
-        if !shared2.stopping.load(Ordering::SeqCst) {
-            adopt_missing(&shared2);
-            ask_silent(&shared2, HWND(hwnd as *mut _));
-        }
-        shared2.catching_up.store(false, Ordering::SeqCst);
-    });
-    if let Err(e) = spawned {
-        shared.catching_up.store(false, Ordering::SeqCst);
-        log::debug(&format!("tray: catching up skipped: {e}"));
+    if adopt_from(shared, explorer, finder, whose) > 0 {
+        ask_silent(shared, hwnd);
     }
 }
 
-/// Whether an icon message shows that Windows' taskbar holds an icon we
-/// never got: it changes one we don't know, and Windows' taskbar takes it.
-pub fn missed_icon(op: u32, ours: bool, theirs: isize) -> bool {
-    !ours && theirs != 0 && (op == NIM_MODIFY || op == NIM_SETVERSION)
+/// Whose icons a look for new ones is about.
+fn whose_turn(look: u32) -> Whose {
+    if look.is_multiple_of(EVERYONE) { Whose::Everyone } else { Whose::Explorer }
 }
 
-fn adopt_missing(shared: &Shared) {
+fn adopt_missing(shared: &Shared, finder: &mut Finder) {
     if let Some(tray) = explorer::explorer_main_tray() {
-        adopt_from(shared, tray);
+        adopt_from(shared, tray, finder, Whose::Everyone);
     }
 }
 
-fn adopt_from(shared: &Shared, explorer: HWND) {
+/// Takes the icons only Explorer holds; how many.
+fn adopt_from(shared: &Shared, explorer: HWND, finder: &mut Finder, whose: Whose) -> usize {
     // Not under the lock: Explorer may be slow, and apps may be adding.
     let known: Vec<TrayId> = lock(&shared.store).icons().iter().map(|i| i.id).collect();
-    let found = held::missing_icons(&settings::read_settings(), explorer, &known);
+    let found = finder.missing(explorer, &known, whose);
     let added = found.into_iter().filter(|i| lock(&shared.store).adopt(i.clone())).count();
     if added > 0 {
         log::debug(&format!("tray: {added} icon(s) taken from Windows' taskbar"));
         shared.tx.send(AppEvent::TrayChanged);
     }
+    added
 }
 
 /// The tray thread: our windows, then their messages until `stop`.
@@ -385,7 +405,7 @@ unsafe extern "system" fn plain_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
 
 unsafe extern "system" fn tray_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
-        WM_COPYDATA => on_copydata(hwnd, wp, lp),
+        WM_COPYDATA => on_copydata(wp, lp),
         WM_CLOSE => {
             if SHARED.with_borrow(|s| s.as_ref().is_some_and(|s| s.stopping.load(Ordering::SeqCst))) {
                 unsafe {
@@ -415,7 +435,7 @@ unsafe extern "system" fn tray_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
     }
 }
 
-fn on_copydata(hwnd: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
+fn on_copydata(wp: WPARAM, lp: LPARAM) -> LRESULT {
     if lp.0 == 0 {
         return LRESULT(0);
     }
@@ -429,7 +449,7 @@ fn on_copydata(hwnd: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
     };
     match cds.dwData {
         DATA_ICON => match parse_tray(bytes) {
-            Some(m) => on_icon(hwnd, &m, wp, lp),
+            Some(m) => on_icon(&m, wp, lp),
             None => forward(WM_COPYDATA, wp, lp),
         },
         DATA_ICON_RECT => {
@@ -444,23 +464,30 @@ fn on_copydata(hwnd: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
 
 /// One `Shell_NotifyIcon` call: kept for our bar, then passed on so
 /// Windows' taskbar keeps the same icons.
-fn on_icon(hwnd: HWND, m: &TrayMsg, wp: WPARAM, lp: LPARAM) -> LRESULT {
+fn on_icon(m: &TrayMsg, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let icon = if m.flags & NIF_ICON != 0 && m.icon != 0 { copy_icon(m.icon) } else { None };
+    let m = &with_usable_picture(m, icon.is_some());
     let exe = if m.op == NIM_ADD { exe_of(m.hwnd) } else { String::new() };
-    let Some((accepted, changed)) = SHARED.with_borrow(|s| s.as_ref().map(|s| lock(&s.store).apply(m, icon, &exe))) else {
+    let Some((mut accepted, mut changed)) = SHARED.with_borrow(|s| s.as_ref().map(|s| lock(&s.store).apply(m, icon.clone(), &exe))) else {
         return forward(WM_COPYDATA, wp, lp);
     };
-    let theirs = forward(WM_COPYDATA, wp, lp);
+    let answer = forward(WM_COPYDATA, wp, lp);
+    if !accepted && m.op == NIM_MODIFY && answer.0 != 0 {
+        let exe = exe_of(m.hwnd);
+        let taken = SHARED.with_borrow(|s| s.as_ref().is_some_and(|s| lock(&s.store).take_missed(m, icon, &exe)));
+        (accepted, changed) = (true, taken);
+    }
     if changed {
         SHARED.with_borrow(|s| s.iter().for_each(|s| s.tx.send(AppEvent::TrayChanged)));
     }
-    // Its add went to Windows' taskbar alone (it was in front then). The app
-    // is told what is true: the icon is there; and we go and take it.
-    if missed_icon(m.op, accepted, theirs.0) {
-        SHARED.with_borrow(|s| s.iter().for_each(|s| catch_up(s, hwnd.0 as isize)));
-        return theirs;
-    }
     LRESULT(accepted as isize)
+}
+
+/// `m` without its new picture when that couldn't be copied: the icon then
+/// keeps the one it has, rather than going blank.
+fn with_usable_picture(m: &TrayMsg, copied: bool) -> TrayMsg {
+    let failed = m.flags & NIF_ICON != 0 && m.icon != 0 && !copied;
+    TrayMsg { flags: if failed { m.flags & !NIF_ICON } else { m.flags }, ..m.clone() }
 }
 
 fn copy_icon(v: u32) -> Option<Arc<OwnedIcon>> {
@@ -512,16 +539,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_icon_only_windows_taskbar_got_is_noticed_when_it_changes() {
-        // A change to an icon we don't know, which Windows' taskbar takes.
-        assert!(missed_icon(NIM_MODIFY, false, 1));
-        assert!(missed_icon(NIM_SETVERSION, false, 1));
-        // Ours too, or theirs neither: nothing was missed.
-        assert!(!missed_icon(NIM_MODIFY, true, 1));
-        assert!(!missed_icon(NIM_MODIFY, false, 0));
-        // A second add or a delete says nothing about what we hold.
-        assert!(!missed_icon(NIM_ADD, false, 1));
-        assert!(!missed_icon(super::super::parse::NIM_DELETE, false, 1));
+    fn explorers_own_icons_are_looked_for_each_time_the_rest_twice_a_minute() {
+        let turns: Vec<Whose> = (1..=12).map(whose_turn).collect();
+        assert_eq!(turns.iter().filter(|t| **t == Whose::Everyone).count(), 2);
+        assert_eq!((turns[0], turns[5], turns[11]), (Whose::Explorer, Whose::Everyone, Whose::Everyone));
+        assert_eq!(FOLLOW_EVERY * EVERYONE, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn a_picture_that_cannot_be_copied_leaves_the_old_one() {
+        let m = TrayMsg { flags: NIF_ICON | 4, icon: 9, ..TrayMsg::default() };
+        assert_eq!(with_usable_picture(&m, true), m);
+        assert_eq!(with_usable_picture(&m, false).flags, 4);
+        // An app may take its picture away on purpose.
+        let none = TrayMsg { icon: 0, ..m };
+        assert_eq!(with_usable_picture(&none, false), none);
     }
 
     #[test]
@@ -588,7 +620,7 @@ mod tests {
                 break;
             }
         }
-        adopt_from(&host.shared, tray.expect("Windows' taskbar"));
+        adopt_from(&host.shared, tray.expect("Windows' taskbar"), &mut Finder::default(), Whose::Everyone);
         let (all, before) = (host.snapshot().len(), lock(&host.shared.store).silent().len());
         host.ask_silent();
         std::thread::sleep(Duration::from_secs(3));

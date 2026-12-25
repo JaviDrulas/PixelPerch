@@ -32,6 +32,7 @@ use crate::render::device::RenderDevice;
 use crate::settings::widgets::{self, switch};
 use crate::settings::window::{aurora, glass, raise};
 use crate::ui::painter::{Align, Painter, TextCache, TextStyle, draw_on};
+use crate::winver;
 
 const CLASS: PCWSTR = w!("PixelPerchSetup");
 const W: f32 = 520.0;
@@ -43,8 +44,6 @@ const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_OVERLAPPED.0 | WS_CAPTION.0 | WS_SYS
 const WM_DONE: u32 = WM_APP + 1;
 /// Close the window (once nothing of it is running any more).
 const WM_LEAVE: u32 = WM_APP + 2;
-/// The first Windows 11.
-const WINDOWS_11: u32 = 22000;
 const WHITE: Rgba = Rgba(0xFF, 0xFF, 0xFF, 0xFF);
 const INK: Rgba = Rgba(0x10, 0x10, 0x12, 0xFF);
 
@@ -65,8 +64,13 @@ pub enum Page {
 
 impl Page {
     pub fn install() -> Page {
-        if build() < WINDOWS_11 {
-            return Page::Trouble(tr("PixelPerch needs Windows 11.").into());
+        Self::install_on(winver::build())
+    }
+
+    /// The install page for a Windows of `build`, or why there is none.
+    pub fn install_on(build: u32) -> Page {
+        if build < winver::OLDEST {
+            return Page::Trouble(tr("PixelPerch needs Windows 11, or Windows 10 version 2004 or later.").into());
         }
         Page::Install { dir: install::default_dir(), notifications: true }
     }
@@ -84,14 +88,6 @@ impl Page {
             Page::Done(..) | Page::Trouble(_) => Some(tr("Close")),
         }
     }
-}
-
-fn build() -> u32 {
-    use windows::Wdk::System::SystemServices::RtlGetVersion;
-    use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
-    let mut v = OSVERSIONINFOW { dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32, ..Default::default() };
-    let _ = unsafe { RtlGetVersion(&mut v) };
-    v.dwBuildNumber
 }
 
 fn installed_page(done: std::result::Result<Option<Outcome>, String>) -> Page {
@@ -176,7 +172,7 @@ fn create(page: Page) -> Result<HWND> {
         let hwnd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP, CLASS, &title, STYLE, CW_USEDEFAULT, CW_USEDEFAULT, W as i32, H as i32, None, None, Some(instance.into()), None)?;
         let dpi = GetDpiForWindow(hwnd);
         centre(hwnd, dpi);
-        glass(hwnd);
+        glass(hwnd, false);
         let win = Win::new(hwnd, page, dpi as f32 / 96.0)?;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, Box::into_raw(Box::new(win)) as isize);
         let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
@@ -310,6 +306,7 @@ impl Win {
 
     fn hit_at(&self, lparam: LPARAM) -> Option<Hit> {
         let x = (lparam.0 & 0xFFFF) as i16 as f32 / self.scale;
+        let x = if crate::i18n::rtl() { W - x } else { x };
         let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as f32 / self.scale;
         self.hits.iter().rev().find(|(r, _)| r.contains(x, y)).map(|(_, h)| *h)
     }
@@ -377,8 +374,11 @@ impl Win {
 
     fn redraw(&mut self) {
         let mut hits = Vec::new();
-        let blur = crate::render::transparency_enabled();
+        let blur = crate::render::blur_behind();
         let res = draw_on(&self.surface, &self.dev.dwrite, &self.text, &theme(), self.scale, |p| {
+            if crate::i18n::rtl() {
+                p.mirror(W);
+            }
             if !blur {
                 aurora(p, W, H);
             }
@@ -509,6 +509,20 @@ mod tests {
     fn the_app_runs_even_without_notifications() {
         assert!(matches!(installed_page(Ok(Some(Outcome::Failed("no".into())))), Page::Done(_, t) if t.contains("no. You can do it later")));
         assert!(matches!(installed_page(Err("full".into())), Page::Trouble(t) if t == "full"));
-        assert!(build() >= 10000);
+    }
+
+    #[test]
+    fn an_older_windows_is_told_what_it_needs() {
+        let told = tr("PixelPerch needs Windows 11, or Windows 10 version 2004 or later.");
+        for build in [0, 10240, 17763, 18362, 19040] {
+            assert!(matches!(Page::install_on(build), Page::Trouble(t) if t == told), "{build}");
+        }
+    }
+
+    #[test]
+    fn windows_10_version_2004_and_every_later_windows_can_install() {
+        for build in [19041, 19044, 22000, 22631, 26100] {
+            assert!(matches!(Page::install_on(build), Page::Install { notifications: true, .. }), "{build}");
+        }
     }
 }

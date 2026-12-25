@@ -14,21 +14,24 @@ A note before events	日程前提醒
 A thin strip at the end of the dock	程序坞末端的细条
 AI	AI
 About this PC	系统信息
+Accent colour	主题色
 Accessibility	辅助功能
 Activation	激活
 Add a time, like 6pm or tomorrow	请加上时间，例如 6pm 或 tomorrow
 Airplane mode	飞行模式
+Alfred didn't take the order	Alfred 没有接收指令
+Alfred isn't running	Alfred 未运行
 All	全部
 All apps	所有应用
 All day	全天
 Allow it in Windows Settings › Privacy & security › Notifications	请在 Windows 设置 › 隐私和安全性 › 通知中允许
+Alt+`	Alt+`
 Alt+Space	Alt+Space
 Always	始终
 Animation speed	动画速度
 Anime	动漫
 App	应用
 Appearance	外观
-Apps	应用
 Apps listed in the Task Manager tab	任务管理器标签页中显示的应用数
 Apps on each screen	每个屏幕上的应用
 Apps, Windows settings and your files, by name	按名称查找应用、Windows 设置和文件
@@ -46,6 +49,23 @@ Bluetooth devices	蓝牙设备
 Bluetooth is off	蓝牙已关闭
 Bottom	底部
 Brightness	亮度
+Built-in screen	内置屏幕
+Click	点击
+Ctrl+Shift+Space	Ctrl+Shift+Space
+Device Manager	设备管理器
+Disk Management	磁盘管理
+Environment variables	环境变量
+Group Policy	组策略
+Hover	悬停
+Local Security Policy	本地安全策略
+Network connections	网络连接
+Open island	打开岛屿
+Open island key	打开岛屿的按键
+Opens or closes the island from any app	从任何应用程序打开或关闭岛屿
+Point at the closed island, or click it	将光标置于关闭的岛屿上，或点击它
+Power plans	电源计划
+Programs and Features	程序和功能
+Screen {}	屏幕 {}
 Brightness can't be changed on this screen	无法更改此屏幕的亮度
 Busy	忙碌
 CPU	CPU
@@ -81,10 +101,9 @@ Close all windows	关闭所有窗口
 Close window	关闭窗口
 Closed corners	收起时圆角
 Closed height	收起时高度
+Clock size	时钟大小
 Closed width	收起时宽度
 Closing…	正在关闭…
-Alfred didn't take the order	Alfred 没有接收指令
-Alfred isn't running	Alfred 未运行
 Cloudy	阴
 Color filters	颜色滤镜
 Colors	颜色
@@ -116,12 +135,13 @@ Data & about	数据和关于
 Data folder	数据文件夹
 Data usage	数据使用量
 Date and time	日期和时间
+Date on the island's clock	灵动岛时钟上的日期
+Day and month	日和月
 Default apps	默认应用
 Delete it?	删除？
 Delete settings and history too	同时删除设置和历史记录
 Disconnect	断开连接
 Display	屏幕
-Done	已完成
 Drag all	全部拖动
 Drag over an area, or click a window  ·  Enter takes everything  ·  Esc	拖动选择区域，或单击窗口  ·  Enter 截取全部  ·  Esc
 Drive {}	驱动器 {}
@@ -133,7 +153,6 @@ Duplicate	复制
 Dynamic Island and dock	灵动岛和程序坞
 Empty pill	空胶囊
 End	结束
-Ended	已结束
 Energy saver	节能模式
 Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes	Enter 打开  ·  Ctrl+Enter 显示所在文件夹  ·  Esc 关闭
 Events from the calendars you use	来自你所用日历的日程
@@ -191,7 +210,6 @@ How thick the line is over maximised windows	窗口最大化时细线的粗细
 Icon size	图标大小
 Icon zoom	图标放大
 Icons grow under the pointer	指针下方的图标会放大
-Idle	空闲
 Images	图片
 In Explorer and on the desktop; arrow keys go on, Space or Esc closes	在文件资源管理器和桌面中；方向键切换，空格键或 Esc 关闭
 In {} days	{} 天后
@@ -206,11 +224,11 @@ Into another format	转为其他格式
 Island	灵动岛
 Island in the music's colour	灵动岛随音乐变色
 It couldn't be put in that folder: {}	无法放入该文件夹：{}
-It couldn't be saved	无法保存
+It couldn't be saved	无法保存截图
 It couldn't be started: {}	无法启动：{}
 It is in {}	位于 {}
 It starts with Windows, for this account only.	仅对此帐户随 Windows 启动。
-It stays on your PC. Off in Settings, Tabs.	数据只保存在你的电脑上。可在“设置 › 标签页”中关闭。
+It stays on your PC. Off in Settings, Tabs.	数据仅保存在本机。可在“设置 › 标签页”中关闭统计。
 Items to keep	保留项目数
 Its settings and history are gone too.	其设置和历史记录也已删除。
 Its settings are kept for the next time.	其设置已保留，供下次使用。
@@ -237,6 +255,7 @@ Look for updates	自动检查更新
 Looking outside…	正在获取天气…
 Looking…	正在查找…
 Looking… Windows may ask for your location first	正在查找… Windows 可能会先请求你的位置
+Lower shows more of what is behind the island and the dock	越低，越能看到灵动岛和程序坞后面的内容
 Lyrics and colours while something plays	播放时显示歌词和颜色
 Magnifier	放大镜
 Main screen	主屏幕
@@ -249,8 +268,6 @@ Microphone in use	麦克风正在使用
 Microphone is muted	麦克风已静音
 Microphone mute	麦克风静音
 Microphone on the dock	程序坞上的麦克风
-Volume on the dock	程序坞上的音量
-Shows the volume; a click opens the volume mixer	显示音量；单击打开音量合成器
 Minimal	极简
 Mirror Windows notifications in the island	在灵动岛中同步显示 Windows 通知
 Mobile hotspot	移动热点
@@ -270,13 +287,13 @@ Music	音乐
 Muted	已静音
 Muted apps	已静音的应用
 NET	网络
+NPU	NPU
 Narrator	讲述人
 Nature	自然
 Nearby sharing	就近共享
 Needs Office or LibreOffice (free)	需要 Office 或 LibreOffice（免费）
 Needs a password: opening Windows' Wi-Fi list	需要密码：正在打开 Windows 的 WLAN 列表
 Network and internet	网络和 Internet
-New	有新内容
 New note	新建笔记
 New notifications drop down from the island	新通知会从灵动岛下拉显示
 New notifications from your apps show up here	应用的新通知会显示在这里
@@ -293,7 +310,7 @@ No networks found	未找到网络
 No output device	没有输出设备
 No paired devices	没有已配对的设备
 No place by that name	找不到该地点
-No screenshot	没有屏幕截图
+No screenshot	截图失败
 No sessions	没有会话
 No sound device	没有声音设备
 No wireless displays found	未找到无线显示器
@@ -307,13 +324,15 @@ Not converted: {}	未转换：{}
 Not converted: {} and {} more	未转换：{} 及另外 {} 个
 Not read yet	尚未读取
 Not set up	未设置
+Not saved. PixelPerch can't write to its folder: {}	未保存。PixelPerch 无法写入其文件夹：{}
+Not saved. There is a mistake in config.toml.	未保存。config.toml 中有错误。
 Not supported on this Windows build	此 Windows 版本不支持
 Not there now	已不在原处
 Notch	刘海
 Notes	笔记
-Nothing came out of that file	该文件未生成任何内容
+Nothing came out of that file	转换后未生成文件
 Nothing copied yet	尚未复制任何内容
-Nothing counted here yet	这里尚未统计任何内容
+Nothing counted here yet	尚未记录屏幕使用时间
 Nothing on this day	这一天没有日程
 Nothing playing	未在播放
 Notification access is off	通知访问权限已关闭
@@ -327,18 +346,20 @@ Notifications: set up	通知：已设置
 Ocean	海洋
 Of the words in the island, the dock and Settings	灵动岛、程序坞和设置中的文字
 Off	关
-Off: hidden only while the dock is on; with the dock off the icon stays, for Settings and Quit	关闭后：仅在程序坞开启时隐藏；程序坞关闭时图标保留，以便打开设置和退出
-Off: nothing is counted. It never leaves your PC.	关：不统计任何内容。数据绝不会离开你的电脑。
+Off: nothing is counted. It never leaves your PC.	关闭此标签页后将停止统计屏幕使用时间。数据仅保存在本机。
 Office couldn't be started	无法启动 Office
 Office couldn't convert that file	Office 无法转换该文件
 Office took too long	Office 耗时过长
 On	开
-On GitHub, every 10 minutes; they are installed when you say so	每 10 分钟在 GitHub 上检查一次；经你同意后才安装
+On GitHub, every hour; they are installed when you say so	每小时在 GitHub 上检查一次；经你同意后才安装
 On the island, 10 minutes before each one starts	在每个日程开始前 10 分钟显示在灵动岛上
 On the left, under “Settings for my calendars”, pick a calendar.	在左侧“我的日历的设置”下，选择一个日历。
 One moment	请稍候
+Only icons on the buttons	按钮上仅显示图标
+Only open apps	仅已打开的应用
 Only read: PixelPerch never changes your calendar.	只读：PixelPerch 绝不会更改你的日历。
 Only that screen's	仅该屏幕上的
+Opacity	不透明度
 Open	打开
 Open Google Calendar's settings with the button below.	使用下面的按钮打开 Google 日历的设置。
 Open Outlook's shared calendar settings with the button below.	使用下面的按钮打开 Outlook 的共享日历设置。
@@ -373,7 +394,7 @@ PixelPerch is running	PixelPerch 正在运行
 PixelPerch is still in use: {}	PixelPerch 仍在使用中：{}
 PixelPerch is still running and couldn't be closed: {}	PixelPerch 仍在运行，无法关闭：{}
 PixelPerch isn't in that folder any more	PixelPerch 已不在该文件夹中
-PixelPerch needs Windows 11.	PixelPerch 需要 Windows 11。
+PixelPerch needs Windows 11, or Windows 10 version 2004 or later.	PixelPerch 需要 Windows 11，或 Windows 10 版本 2004 及更高版本。
 PixelPerch's controls on the island, or Windows' quick settings	灵动岛上的 PixelPerch 控件，或 Windows 快速设置
 PixelPerch's own dock	PixelPerch 自己的程序坞
 Popup time	弹窗时长
@@ -391,7 +412,6 @@ Quick Controls	快捷控制
 Quit	退出
 RAM	RAM
 Rain	雨
-Ready to paste; each one is kept in the data folder too	可直接粘贴；每张也会保存在数据文件夹中
 Recent	最近
 Recovery	恢复
 Reminder	提醒
@@ -437,7 +457,8 @@ Show notch	显示刘海
 Show notifications	显示通知
 Show tray icon	显示托盘图标
 Showers	阵雨
-Shows when it's muted or in use; a click opens its settings	静音或使用中时显示；单击可打开其设置
+Shown beside the time; Windows means your short date	显示在时间旁边；Windows 即您的短日期格式
+Shows when it's muted or in use; a click opens its settings	麦克风静音或使用中时显示，单击可打开麦克风设置
 Shrink to a thin line so it never covers tabs	缩成细线，避免遮挡标签页
 Side	位置
 Sign-in options	登录选项
@@ -446,6 +467,7 @@ Snow	雪
 Solid when closed	收起时不透明
 Some files are still in use: {}	部分文件仍在使用中：{}
 Sound	声音
+Sound devices	声音设备
 Sound output	声音输出
 Space	太空
 Space between an island dock and the screen edge	灵动岛样式程序坞与屏幕边缘的间距
@@ -462,6 +484,7 @@ Stopped; the rest wasn't converted	已停止；其余文件未转换
 Storage	存储
 Sunset	日落
 Synced lyrics	同步歌词
+System properties	系统属性
 Tabs	标签页
 Task Manager	任务管理器
 Task Manager order	任务管理器排序
@@ -486,7 +509,7 @@ That link gives a web page, not a calendar: copy the secret (iCal) address.	该�
 That picture couldn't be written	无法写入该图片
 That time is over	该时间已过
 The dock sits in the middle of this edge	程序坞位于此边缘的中间
-The last ones show here	最近的项目会显示在这里
+The last ones show here	最近的截图会显示在这里
 The link didn't answer: check the internet connection, or copy it again.	链接无响应：请检查网络连接，或重新复制。
 The notch already shows the time when nothing is playing	未播放时，刘海已会显示时间
 The picture service didn't answer	图片服务无响应
@@ -498,12 +521,13 @@ The window couldn't be opened.	无法打开窗口。
 Theme	主题
 Theme, shape and size of the island	灵动岛的主题、形状和大小
 Themes	主题
+Themes without an accent of their own use it, and follow when it changes	没有自己强调色的主题会使用它，并在它变化时跟随
 Then go to another folder or app and drag them out again	然后切换到其他文件夹或应用，再将其拖出
 There is no room for the pictures	没有空间存放图片
-There is no room to work in	没有可用的工作空间
+There is no room to work in	无法创建临时文件夹
 There is no update	没有可用更新
 There is no wallpaper of your own to go back to	没有可恢复的你自己的壁纸
-These never pop up	这些应用的通知永不弹出
+These never pop up	这些应用的通知不会在灵动岛弹出
 Thin line	细线
 Thin line thickness	细线粗细
 This file can't be made into that format	此文件无法转换为该格式
@@ -537,6 +561,7 @@ Type an order above.	在上方输入指令。
 Type your town to see it here	输入你所在的城镇即可在此显示
 Typing	输入
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.	在“发布日历”下，选择一个日历和“可以查看所有详细信息”，然后点击“发布”。
+Under the record: the apps' icons, without their names	唱片下方：应用的图标，不显示名称
 Unknown title	未知标题
 Unpin from taskbar	从任务栏取消固定
 Unread badges	未读徽章
@@ -577,6 +602,7 @@ Widgets	小组件
 Windows	Windows
 Windows Security	Windows 安全中心
 Windows Update	Windows 更新
+Windows accent colour	Windows 强调色
 Windows asks for your permission once	Windows 会请求一次你的许可
 Windows asks once; PixelPerch then restarts	Windows 会询问一次，随后 PixelPerch 将重启
 Windows behind don't show through; music colours still do	后方窗口不会透出；音乐颜色仍会显示
@@ -589,18 +615,19 @@ Windows didn't change the mobile hotspot	Windows 未更改移动热点
 Windows didn't take the certificate	Windows 未接受该证书
 Windows didn't take the picture	Windows 未接受该图片
 Windows didn't turn {} on	Windows 未能开启 {}
+Windows features	Windows 功能
 Windows has no support for this file's format	Windows 不支持此文件的格式
 Windows hasn't found your Bluetooth devices. If its own Bluetooth page keeps searching too, Windows can look for the problem.	Windows 未找到你的蓝牙设备。如果 Windows 自己的蓝牙页面也一直在搜索，可以让 Windows 查找问题。
 Windows kept {} on	Windows 使 {} 保持开启
 Windows notifications in the island	灵动岛中的 Windows 通知
 Windows refused the change	Windows 拒绝了此更改
 Windows refused the change ({})	Windows 拒绝了此更改（{}）
+Windows tool	Windows 工具
 Windows' folder wasn't found	未找到 Windows 文件夹
 Windows' picture support is missing	缺少 Windows 图片支持组件
 Windows' search isn't running, so files are left out	Windows 搜索未运行，因此不包括文件
 With Auto-hide on	开启自动隐藏时
 With more than one screen	有多个屏幕时
-Working	工作中
 Working on it…	正在处理…
 Write something down…	写点什么…
 W{}	第 {} 周
@@ -631,7 +658,7 @@ under 1 min	不到 1 分钟
 {} h {} min	{} 小时 {} 分钟
 {} is out of range	{} 不在范围内
 {} is ready	{} 已就绪
-{} is taken by another app. Pick other keys in Settings, Tabs.	{} 已被其他应用占用。请在“设置 › 标签页”中选择其他快捷键。
+{} is taken by another app. Pick other keys in Settings.	{} 已被其他应用占用。请在“设置”中选择其他快捷键。
 {} min	{} 分钟
 {} more, scroll here	还有 {} 项，在此滚动
 {} on the shelf	文件架上有 {} 项
@@ -650,10 +677,115 @@ Open network	开放网络
 Clear sky	晴
 Thin line while music plays	播放音乐时保持细线
 The closed island stays a thin line; hover it to see the music	收起的灵动岛保持为细线；悬停即可查看音乐
+Song title on the closed island	收起的灵动岛上显示歌名
+Wider while music plays, with the title and artist beside the cover	播放音乐时变宽，在封面旁显示歌名和歌手
 Windows go under the dock	窗口延伸到程序坞下方
 With Auto-hide off: maximised windows fill the screen	关闭自动隐藏时：最大化的窗口占满整个屏幕
 Line on Show desktop	显示桌面上的线条
 Without it, the strip lights up only under the pointer	关闭后，该区域仅在指针经过时亮起
+Working	工作中
 Volume with the wheel	用滚轮调节音量
 Scroll over the dock to turn the volume	在程序坞上滚动以调节音量
 End task	结束任务
+Ended	已结束
+Keyboard language	键盘语言
+Shown when you have more than one; a click switches	有多种键盘语言时显示，单击可切换语言
+Start button	开始按钮
+The Windows logo in your accent colour, or in Windows' blue	Windows 徽标使用你的主题色或 Windows 蓝色
+Windows blue	Windows 蓝色
+Keep room for the island	为灵动岛预留空间
+Maximised and snapped windows stop below it	最大化和贴靠的窗口停在它下方
+Volume per app	按应用调节音量
+No app is playing sound	没有应用在播放声音
+Length	长度
+Fitted to its apps, or along the whole edge like Windows' taskbar	适应应用，或像 Windows 任务栏一样占满整条边
+Fit	适应
+Full width	全宽
+Full over maximised windows	有最大化窗口时全宽
+Network on the dock	程序坞上的网络
+Wi-Fi or cable; a click shows how fast it is	显示 Wi-Fi 或有线连接，单击可查看网速
+Network speed always shown	始终显示网速
+Down and up beside the icon, every second	在图标旁显示下载和上传速度，每秒更新
+Sound on the dock	程序坞上的声音
+Its level; a click opens the volume, the wheel over it turns it	显示音量；单击打开音量，在其上滚动滚轮可调节
+Quick settings	快速设置
+Wired	有线
+Not connected	未连接
+Mono	黑白
+Quick settings button	快速设置按钮
+Never	从不
+New	有新内容
+Add a reminder, e.g. Meeting 15:30	添加提醒，例如：会议 15:30
+Volume, Wi-Fi and more in one click	一键调整音量、Wi-Fi 等
+Desktop PCs only	仅台式电脑
+Find an app	查找应用
+No app matches	没有匹配的应用
+Apps not kept	已排除的应用
+Their copies stay out of the history	从这些应用复制的内容不会保存在历史记录中。
+None. Use the button on a clipboard item to skip its app.	暂无。点击剪贴板条目旁的按钮，即可排除复制该内容的来源应用。
+Ready to paste; each one is saved in your Screenshots folder too	可直接粘贴；每张也会保存在“屏幕截图”文件夹中
+Without it, right-click the island for Settings and Quit	关闭后，右键单击岛以打开设置和退出
+AI apps on this PC, a website, or any program	此电脑上的 AI 应用、网站或任何程序
+Add a task, e.g. Pay rent friday	添加待办，例如：交房租 18:00
+Add your own	添加你自己的
+Apps show up here once they play something.	应用播放内容后会显示在这里。
+Assistants	助手
+Automatic	自动
+Click one to show or hide it in the AI tab	点击助手即可在 AI 标签页中显示或隐藏该助手
+Click to add	点击添加
+It is in the AI tab already.	该助手已在 AI 标签页中。
+Looking for apps on this PC…	正在查找此电脑上的应用…
+No AI apps found on this PC.	此电脑上未找到 AI 应用。
+The AI apps on this PC are all in the AI tab.	此电脑上的 AI 应用都已在 AI 标签页中。
+Nothing to do	没有待办
+Or copy a website's link or a program's path, then press Paste link.	或复制网站链接或程序路径，然后按“粘贴链接”。
+Other screen	其他屏幕
+Player to follow	优先显示的播放器
+The AI tab is full: hide one to add another.	AI 标签页已满。请先隐藏一个助手，再添加新助手。
+The clipboard has no link or program path.	剪贴板中没有链接或程序路径。
+The one playing	正在播放的应用
+Website	网站
+Weekday	星期
+When several apps have music, the island shows this one	多个应用同时播放音乐时，灵动岛会显示所选播放器
+Which assistants the AI tab shows	AI 标签页显示哪些助手
+Pop up when Windows' banners are off	关闭 Windows 通知横幅后仍弹出提醒
+Turn off an app's banners in Windows to see it only here	在 Windows 中关闭该应用的通知横幅，即可只在灵动岛查看提醒
+Support PixelPerch	支持 PixelPerch
+Start on the dock	在程序坞上显示“开始”
+Off: the Windows key still opens Start	关闭：仍可用 Windows 键打开“开始”
+Todo	待办
+{} done	已完成 {} 项
+Clock while music plays	播放音乐时显示时钟
+On the closed island, between the cover and the bars	在收起的灵动岛上，位于封面和音柱之间
+Disconnected	已断开
+When a network connects or disconnects	网络连接或断开时
+Bluetooth devices disconnecting	蓝牙设备断开连接
+Frequent	常用
+Pinned	已固定
+Tray icons	托盘图标
+Hidden	隐藏
+Centred	居中
+From the top	顶部
+Icons on a side dock	侧边程序坞上的图标
+Idle	空闲
+Start at the top and add below, or centred along the side	从顶部开始并向下添加，或沿侧边居中
+Player doesn't report progress	该播放器未向系统上报进度
+Lyrics on closed island	关闭状态的灵动岛显示歌词
+Show the current line on the closed island while playing	播放时在关闭状态的灵动岛上显示当前行
+Always show clock in fullscreen	全屏模式下常驻显示时钟
+Keeps the clock pill visible even when a fullscreen app is open	打开全屏应用或视频时仍保持顶部时钟胶囊可见
+IME mode	输入法模式
+Whether a Chinese, Japanese or Korean keyboard types its own letters or English	显示中文、日文或韩文键盘当前输入本国文字还是英文
+Which one?	是哪一个？
+Backup	备份
+Settings, notes, tasks and reminders in one file	设置、笔记、任务和提醒都在一个文件里
+Export	导出
+Restore	恢复
+Restore and restart	恢复并重启
+Saved. Anyone who has the file can read the notes in it.	已保存。拿到这个文件的人都能看到里面的笔记。
+This replaces your settings, notes, tasks and reminders.	这会替换你的设置、笔记、任务和提醒。
+The backup couldn't be saved.	无法保存备份。
+This is no PixelPerch backup, or it is damaged.	这不是 PixelPerch 备份，或者文件已损坏。
+The backup couldn't be restored. Nothing was changed.	无法恢复备份。没有任何更改。
+Do not disturb	请勿打扰
+Done	已完成

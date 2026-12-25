@@ -27,8 +27,16 @@
 //! `keys.txt` lists every key, sorted; `NP_WRITE_KEYS=1 cargo test keys`
 //! writes it again after strings change in the code.
 
+/// `text` for comparing with what was typed: without case, and with the
+/// Turkish i's as one. "İ" lowercases to "i" and a dot of its own, and "I" to
+/// "i" where Turkish has "ı", so the same word would not match itself.
+pub fn fold(text: &str) -> String {
+    text.to_lowercase().replace("i\u{307}", "i").replace('ı', "i")
+}
+
 #[cfg(test)]
 mod keys;
+mod pack;
 
 use std::collections::HashMap;
 use std::fmt::Display;
@@ -49,6 +57,7 @@ pub enum Lang {
     En,
     PtBr,
     ZhCn,
+    ZhTw,
     Es,
     Fr,
     De,
@@ -56,10 +65,13 @@ pub enum Lang {
     Ja,
     Ko,
     Ru,
+    Vi,
+    Tr,
+    He,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 10] = [Lang::En, Lang::PtBr, Lang::ZhCn, Lang::Es, Lang::Fr, Lang::De, Lang::Hi, Lang::Ja, Lang::Ko, Lang::Ru];
+    pub const ALL: [Lang; 14] = [Lang::En, Lang::PtBr, Lang::ZhCn, Lang::ZhTw, Lang::Es, Lang::Fr, Lang::De, Lang::Hi, Lang::Ja, Lang::Ko, Lang::Ru, Lang::Vi, Lang::Tr, Lang::He];
 
     /// Its value for `general.language`.
     pub fn code(self) -> &'static str {
@@ -67,6 +79,7 @@ impl Lang {
             Lang::En => "en",
             Lang::PtBr => "pt-BR",
             Lang::ZhCn => "zh-CN",
+            Lang::ZhTw => "zh-TW",
             Lang::Es => "es",
             Lang::Fr => "fr",
             Lang::De => "de",
@@ -74,6 +87,9 @@ impl Lang {
             Lang::Ja => "ja",
             Lang::Ko => "ko",
             Lang::Ru => "ru",
+            Lang::Vi => "vi",
+            Lang::Tr => "tr",
+            Lang::He => "he",
         }
     }
 
@@ -83,6 +99,7 @@ impl Lang {
             Lang::En => "English",
             Lang::PtBr => "Português (Brasil)",
             Lang::ZhCn => "简体中文",
+            Lang::ZhTw => "繁體中文",
             Lang::Es => "Español",
             Lang::Fr => "Français",
             Lang::De => "Deutsch",
@@ -90,6 +107,9 @@ impl Lang {
             Lang::Ja => "日本語",
             Lang::Ko => "한국어",
             Lang::Ru => "Русский",
+            Lang::Vi => "Tiếng Việt",
+            Lang::Tr => "Türkçe",
+            Lang::He => "עברית",
         }
     }
 
@@ -100,6 +120,7 @@ impl Lang {
             Lang::En => "en-us",
             Lang::PtBr => "pt-BR",
             Lang::ZhCn => "zh-CN",
+            Lang::ZhTw => "zh-TW",
             Lang::Es => "es-ES",
             Lang::Fr => "fr-FR",
             Lang::De => "de-DE",
@@ -107,6 +128,9 @@ impl Lang {
             Lang::Ja => "ja-JP",
             Lang::Ko => "ko-KR",
             Lang::Ru => "ru-RU",
+            Lang::Vi => "vi-VN",
+            Lang::Tr => "tr-TR",
+            Lang::He => "he-IL",
         }
     }
 
@@ -114,19 +138,31 @@ impl Lang {
         Lang::ALL.into_iter().find(|l| l.code().eq_ignore_ascii_case(code))
     }
 
-    /// The translations file, as built into the program.
+    /// The translations file. Built in packed (build.rs), unpacked when its
+    /// language is first shown.
     fn file(self) -> &'static str {
-        match self {
-            Lang::En => "",
-            Lang::PtBr => include_str!("lang/pt-BR.txt"),
-            Lang::ZhCn => include_str!("lang/zh-CN.txt"),
-            Lang::Es => include_str!("lang/es.txt"),
-            Lang::Fr => include_str!("lang/fr.txt"),
-            Lang::De => include_str!("lang/de.txt"),
-            Lang::Hi => include_str!("lang/hi.txt"),
-            Lang::Ja => include_str!("lang/ja.txt"),
-            Lang::Ko => include_str!("lang/ko.txt"),
-            Lang::Ru => include_str!("lang/ru.txt"),
+        let packed: &[u8] = match self {
+            Lang::En => return "",
+            Lang::PtBr => include_bytes!(concat!(env!("OUT_DIR"), "/pt-BR.packed")),
+            Lang::ZhCn => include_bytes!(concat!(env!("OUT_DIR"), "/zh-CN.packed")),
+            Lang::ZhTw => include_bytes!(concat!(env!("OUT_DIR"), "/zh-TW.packed")),
+            Lang::Es => include_bytes!(concat!(env!("OUT_DIR"), "/es.packed")),
+            Lang::Fr => include_bytes!(concat!(env!("OUT_DIR"), "/fr.packed")),
+            Lang::De => include_bytes!(concat!(env!("OUT_DIR"), "/de.packed")),
+            Lang::Hi => include_bytes!(concat!(env!("OUT_DIR"), "/hi.packed")),
+            Lang::Ja => include_bytes!(concat!(env!("OUT_DIR"), "/ja.packed")),
+            Lang::Ko => include_bytes!(concat!(env!("OUT_DIR"), "/ko.packed")),
+            Lang::Ru => include_bytes!(concat!(env!("OUT_DIR"), "/ru.packed")),
+            Lang::Vi => include_bytes!(concat!(env!("OUT_DIR"), "/vi.packed")),
+            Lang::Tr => include_bytes!(concat!(env!("OUT_DIR"), "/tr.packed")),
+            Lang::He => include_bytes!(concat!(env!("OUT_DIR"), "/he.packed")),
+        };
+        match pack::unpack(packed).map(String::from_utf8) {
+            Some(Ok(text)) => text.leak(),
+            _ => {
+                crate::log::debug("the translations can't be unpacked: English it is");
+                ""
+            }
         }
     }
 
@@ -144,6 +180,11 @@ static CURRENT: AtomicU8 = AtomicU8::new(Lang::En as u8);
 
 pub fn current() -> Lang {
     Lang::from_u8(CURRENT.load(Ordering::Relaxed))
+}
+
+/// Whether the windows are laid out right to left, mirrored: in Hebrew.
+pub fn rtl() -> bool {
+    current() == Lang::He
 }
 
 /// Shows `lang` from now on; whether it is another one than before.
@@ -177,8 +218,8 @@ pub fn from_locale(name: &str) -> Option<Lang> {
     Some(match lang {
         "en" => Lang::En,
         "pt" => Lang::PtBr,
-        // Traditional Chinese is another script: English rather than the wrong one.
-        "zh" if !rest.contains(&"hans") && rest.iter().any(|p| matches!(*p, "hant" | "tw" | "hk" | "mo")) => return None,
+        "zh" if rest.contains(&"hans") => Lang::ZhCn,
+        "zh" if rest.iter().any(|p| matches!(*p, "hant" | "tw" | "hk" | "mo")) => Lang::ZhTw,
         "zh" => Lang::ZhCn,
         "es" => Lang::Es,
         "fr" => Lang::Fr,
@@ -187,6 +228,10 @@ pub fn from_locale(name: &str) -> Option<Lang> {
         "ja" => Lang::Ja,
         "ko" => Lang::Ko,
         "ru" => Lang::Ru,
+        "vi" => Lang::Vi,
+        "tr" => Lang::Tr,
+        // "iw" is Hebrew's old code, which some systems still give.
+        "he" | "iw" => Lang::He,
         _ => return None,
     })
 }
@@ -230,7 +275,7 @@ fn entry(line: &str) -> Option<(&str, &str)> {
 }
 
 fn table(lang: Lang) -> &'static HashMap<&'static str, &'static str> {
-    static TABLES: [OnceLock<HashMap<&'static str, &'static str>>; 10] = [const { OnceLock::new() }; 10];
+    static TABLES: [OnceLock<HashMap<&'static str, &'static str>>; Lang::ALL.len()] = [const { OnceLock::new() }; Lang::ALL.len()];
     TABLES[lang as usize].get_or_init(|| parse(lang.file()))
 }
 
@@ -304,6 +349,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_word_matches_itself_in_the_other_case_in_turkish_too() {
+        for (upper, lower) in [("İPUÇLARI", "ipuçları"), ("IŞIK", "ışık"), ("İndirilenler", "indirilenler"), ("SETTINGS", "settings")] {
+            assert_eq!(fold(upper), fold(lower), "{upper}");
+        }
+        assert_ne!(fold("Güç"), fold("Guc"), "other letters stay apart");
+    }
+
+    #[test]
     fn windows_languages_map_to_the_closest_we_have() {
         assert_eq!(from_locale("en-US"), Some(Lang::En));
         assert_eq!(from_locale("en-GB"), Some(Lang::En));
@@ -312,9 +365,9 @@ mod tests {
         assert_eq!(from_locale("zh-CN"), Some(Lang::ZhCn));
         assert_eq!(from_locale("zh-SG"), Some(Lang::ZhCn));
         assert_eq!(from_locale("zh-Hans-HK"), Some(Lang::ZhCn));
-        assert_eq!(from_locale("zh-TW"), None);
-        assert_eq!(from_locale("zh-Hant-TW"), None);
-        assert_eq!(from_locale("zh-HK"), None);
+        assert_eq!(from_locale("zh-TW"), Some(Lang::ZhTw));
+        assert_eq!(from_locale("zh-Hant-TW"), Some(Lang::ZhTw));
+        assert_eq!(from_locale("zh-HK"), Some(Lang::ZhTw));
         assert_eq!(from_locale("es-MX"), Some(Lang::Es));
         assert_eq!(from_locale("fr-CA"), Some(Lang::Fr));
         assert_eq!(from_locale("de-AT"), Some(Lang::De));
@@ -323,6 +376,11 @@ mod tests {
         assert_eq!(from_locale("ko-KR"), Some(Lang::Ko));
         assert_eq!(from_locale("ru-RU"), Some(Lang::Ru));
         assert_eq!(from_locale("ru_UA"), Some(Lang::Ru));
+        assert_eq!(from_locale("vi-VN"), Some(Lang::Vi));
+        assert_eq!(from_locale("vi"), Some(Lang::Vi));
+        assert_eq!(from_locale("tr-TR"), Some(Lang::Tr));
+        assert_eq!(from_locale("he-IL"), Some(Lang::He));
+        assert_eq!(from_locale("iw-IL"), Some(Lang::He));
         assert_eq!(from_locale("nl-NL"), None);
         assert_eq!(from_locale(""), None);
     }
@@ -331,11 +389,15 @@ mod tests {
     fn the_setting_picks_a_language_or_follows_windows() {
         assert_eq!(resolve("system", "ja-JP"), Lang::Ja);
         assert_eq!(resolve("system", "nl-NL"), Lang::En);
-        assert_eq!(resolve("system", "zh-TW"), Lang::En);
+        assert_eq!(resolve("system", "zh-TW"), Lang::ZhTw);
         assert_eq!(resolve("de", "ja-JP"), Lang::De);
         assert_eq!(resolve("pt-BR", "en-US"), Lang::PtBr);
         assert_eq!(resolve("pt-br", "en-US"), Lang::PtBr);
         assert_eq!(resolve("klingon", "ko-KR"), Lang::Ko);
+        assert_eq!(resolve("system", "vi-VN"), Lang::Vi);
+        assert_eq!(resolve("vi", "en-US"), Lang::Vi);
+        assert_eq!(resolve("system", "tr-TR"), Lang::Tr);
+        assert_eq!(resolve("system", "he-IL"), Lang::He);
         assert_eq!(resolve("", "fr-FR"), Lang::Fr);
     }
 

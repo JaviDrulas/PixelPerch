@@ -92,6 +92,15 @@ fn state_of(f: &Feed) -> String {
 }
 
 /// Draws the part below the row's label; `chosen` is the provider shown.
+/// The status colours, darker on a light window so they can still be read.
+fn on_window(c: Rgba) -> Rgba {
+    if !super::widgets::is_light() {
+        return c;
+    }
+    let dim = |v: u8| (u16::from(v) * 11 / 20) as u8;
+    Rgba(dim(c.0), dim(c.1), dim(c.2), c.3)
+}
+
 pub fn draw(p: &mut Painter, ptr: &Pointer, r: RectF, chosen: usize, hits: &mut Vec<(RectF, CalHit)>) {
     let x0 = r.x + widgets::INSET;
     let y = r.y + FIRST;
@@ -109,7 +118,7 @@ pub fn draw(p: &mut Painter, ptr: &Pointer, r: RectF, chosen: usize, hits: &mut 
     let paste = widgets::button(p, ptr, open.x + open.w + 10.0, by, tr("Paste link"));
     hits.push((paste, CalHit::Paste));
     let (said, colour) = words(&feeds::check());
-    let st = TextStyle { size: 12.0, weight: if colour.is_some() { 600 } else { 400 }, color: colour.unwrap_or(faint(0x88)), ..TextStyle::default() };
+    let st = TextStyle { size: 12.0, weight: if colour.is_some() { 600 } else { 400 }, color: colour.map_or_else(|| faint(0x88), on_window), ..TextStyle::default() };
     p.text(&said, RectF { x: x0, y: by + 40.0, w: r.w - 36.0, h: LINE_H }, &st);
     let mut fy = r.y + ABOVE_LIST;
     for (i, f) in feeds::feeds().iter().enumerate() {
@@ -133,7 +142,7 @@ mod tests {
     #[test]
     #[ignore = "pictures to look at"]
     fn look_calendars() {
-        let ev = |start: i64| crate::calendar::ics::Event { title: String::new(), start, end: start, all_day: false };
+        let ev = |start: i64| crate::calendar::ics::Event { title: "".into(), start, end: start, all_day: false };
         feeds::pretend(&["Work", "Todoist"], vec![(0, ev(0)), (0, ev(1)), (1, ev(2))]);
         crate::ui::painter::shot::take("settings-calendars", 640, height(2) as u32, |p| {
             let mut hits = Vec::new();

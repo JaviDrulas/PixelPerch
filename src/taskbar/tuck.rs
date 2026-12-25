@@ -3,19 +3,19 @@
 //! out over a window.
 
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
-use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_ESCAPE};
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GWL_STYLE, GetCursorPos, GetSystemMetrics, GetWindowLongW, GetWindowRect, IsIconic, IsWindowArranged, IsWindowVisible, IsZoomed, KillTimer, SM_CXSCREEN,
-    SM_CYSCREEN, SetTimer, WS_CAPTION, WS_THICKFRAME,
+    EnumWindows, FindWindowExW, GWL_STYLE, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+    IsWindowArranged, IsWindowVisible, IsZoomed, KillTimer, SM_CXSCREEN, SM_CYSCREEN, SetTimer, WS_CAPTION, WS_POPUP, WS_THICKFRAME,
 };
-use windows::core::BOOL;
+use windows::core::{BOOL, w};
 
-use super::hide::{Cover, Hiding, Place, Seen, cover_of};
+use super::hide::{Hiding, Place, Seen, cover_of};
 use super::{Host, winwatch};
+use crate::config::BarWidth;
 use crate::layout::RectI;
 use crate::{log, monitors};
 
@@ -38,6 +38,49 @@ fn is_whole_desktop(hwnd: HWND) -> bool {
             && r.right - r.left >= GetSystemMetrics(SM_CXSCREEN)
             && r.bottom - r.top >= GetSystemMetrics(SM_CYSCREEN)
     }
+}
+
+/// How near a dock a menu may end and still be one opened from it (px).
+const MENU_REACH: i32 = 8;
+
+/// Whether `menu` lies on `dock` or against its edge.
+fn touches(dock: RectI, menu: RectI) -> bool {
+    menu.left < dock.right + MENU_REACH && menu.right > dock.left - MENU_REACH && menu.top < dock.bottom + MENU_REACH && menu.bottom > dock.top - MENU_REACH
+}
+
+/// Small enough to be a menu: no wider than half `screen`, no taller than
+/// three quarters (a borderless game or video is neither).
+fn menu_sized(r: RectI, screen: RectI) -> bool {
+    (r.right - r.left) * 2 <= screen.right - screen.left && (r.bottom - r.top) * 4 <= (screen.bottom - screen.top) * 3
+}
+
+pub(super) fn rect_of(hwnd: HWND) -> Option<RectI> {
+    let mut r = RECT::default();
+    unsafe { GetWindowRect(hwnd, &mut r) }.ok()?;
+    Some(RectI { left: r.left, top: r.top, right: r.right, bottom: r.bottom })
+}
+
+/// A menu is open on or against the dock at `dock` (#53): one of Windows'
+/// own menus, or another app's own small popup in front (many tray icons
+/// draw their menus themselves). Windows' taskbar stays while one is.
+pub(super) fn menu_against(dock: RectI, screen: RectI) -> bool {
+    let near = |h: HWND| unsafe { IsWindowVisible(h) }.as_bool() && rect_of(h).is_some_and(|r| touches(dock, r) && menu_sized(r, screen));
+    let mut after = None;
+    while let Ok(m) = unsafe { FindWindowExW(None, after, w!("#32768"), None) } {
+        if near(m) {
+            return true;
+        }
+        after = Some(m);
+    }
+    let front = unsafe { GetForegroundWindow() };
+    if front.is_invalid() {
+        return false;
+    }
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(front, Some(&mut pid)) };
+    let style = unsafe { GetWindowLongW(front, GWL_STYLE) } as u32;
+    let popup = style & WS_POPUP.0 != 0 && style & WS_CAPTION.0 != WS_CAPTION.0;
+    pid != unsafe { GetCurrentProcessId() } && popup && near(front)
 }
 
 fn pointer_in(r: RectI) -> bool {
@@ -65,53 +108,20 @@ fn in_front_order(wanted: &HashSet<isize>) -> Vec<HWND> {
     walk.1
 }
 
-/// The screen of the Start menu, search or notification centre, when one of
-/// them is the front window (all are `Windows.UI.Core.CoreWindow`). Windows
-/// shows its own taskbar with them, even over a fullscreen game.
-fn shell_screen() -> Option<String> {
-    let front = HWND(winwatch::foreground()? as *mut _);
-    (winwatch::class_of(front) == "Windows.UI.Core.CoreWindow").then(|| see(front).map(|(id, _)| id)).flatten()
-}
-
-/// Closes the Start menu, search or notification centre if one is in front.
-/// They sit in a band above every topmost window, so the previews and menus
-/// the click is about to open would land under them; and the dock never takes
-/// the focus, so they don't notice the click and stay. Windows refuses
-/// SetForegroundWindow over them (tried 13/12, also with AttachThreadInput),
-/// so they get the Esc key, which they take as "close": it goes to the front
-/// window, and it is only sent when that window is one of them.
-pub(super) fn dismiss_shell() {
-    let Some(front) = winwatch::foreground() else { return };
-    let class = winwatch::class_of(HWND(front as *mut _));
-    if class != "Windows.UI.Core.CoreWindow" {
-        log::debug(&format!("click: front is {class}, nothing to close"));
-        return;
+/// Whether a dock runs along its screen's whole edge (#21): always, never,
+/// or while a window on that screen is maximised.
+pub(super) fn wants_full(width: BarWidth, maximised_here: bool) -> bool {
+    match width {
+        BarWidth::Fit => false,
+        BarWidth::Full => true,
+        BarWidth::Maximized => maximised_here,
     }
-    let key = |flags| INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_ESCAPE, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
-    };
-    let sent = unsafe { SendInput(&[key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32) };
-    DISMISSED_AT.store(now_ms(), Ordering::Relaxed);
-    log::debug(&format!("click: Start in front, Esc sent ({sent} keys)"));
 }
 
-static DISMISSED_AT: AtomicU64 = AtomicU64::new(0);
-
-fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
-}
-
-/// Whether the Start menu, search or notification centre is the front window.
-pub(super) fn shell_in_front() -> bool {
-    winwatch::foreground().is_some_and(|h| winwatch::class_of(HWND(h as *mut _)) == "Windows.UI.Core.CoreWindow")
-}
-
-/// Whether previews or menus opened now would land under Start: it is in
-/// front and no click just told it to close (it fades out for a moment, and
-/// what the click opens shows as it goes).
-pub(super) fn shell_covers() -> bool {
-    shell_in_front() && now_ms().saturating_sub(DISMISSED_AT.load(Ordering::Relaxed)) > 1500
+/// Whether Start or Search is open in front on the screen `id`.
+fn panel_here(id: &str) -> bool {
+    winwatch::shell_panel_in_front().is_some()
+        && winwatch::foreground().and_then(|h| see(HWND(h as *mut _))).is_some_and(|(on, _)| on == id)
 }
 
 /// A window and the screen it is on.
@@ -138,15 +148,31 @@ impl Host {
         let seen: Vec<(isize, String, Seen)> = in_front_order(&wanted).into_iter().filter_map(|h| see(h).map(|(id, s)| (h.0 as isize, id, s))).collect();
         self.note_screens(seen.iter().filter(|(_, _, s)| !monitors::is_desktop(&s.class)).map(|(h, id, _)| (*h, id.clone())).collect());
         let windows: Vec<(String, Seen)> = seen.into_iter().map(|(_, id, s)| (id, s)).collect();
-        let shell = shell_screen();
+        let game = monitors::game_holds_screen();
+        let mut reshaped = false;
         for i in 0..self.bars.len() {
             let Some(dock) = self.bars[i].dock() else { continue };
             let screen = &self.bars[i].monitor;
             // The desktop is one window over all screens.
             let here: Vec<Seen> = windows.iter().filter(|(id, s)| *id == screen.id || monitors::is_desktop(&s.class)).map(|(_, s)| s.clone()).collect();
-            let cover = if shell.as_deref() == Some(screen.id.as_str()) { Cover::Shell } else { cover_of(&here, screen.rect, dock, self.cfg.hiding()) };
-            let next = self.bars[i].hiding.set_cover(cover, self.in_use(i));
+            let cover = cover_of(&here, screen.rect, dock, self.cfg.hiding(), game);
+            let busy = self.in_use(i);
+            let next = self.bars[i].hiding.set_cover(cover, busy).set_panel(panel_here(&screen.id), busy);
             self.apply_hiding(i, next);
+            let full = wants_full(self.cfg.width, here.iter().any(|s| s.maximised));
+            if self.bars[i].full != full {
+                self.bars[i].full = full;
+                // Flat on the edge it keeps a thinner strip (#37).
+                if let Err(e) = self.bars[i].place(&self.dev) {
+                    crate::log::debug(&format!("taskbar: re-placing a dock failed: {e}"));
+                }
+                reshaped = true;
+                self.redraw(i);
+            }
+        }
+        if reshaped {
+            self.raise_later();
+            self.keep_space();
         }
     }
 
@@ -165,13 +191,15 @@ impl Host {
     }
 
     /// The pointer is on dock `i` or still at the edge that called it, or a
-    /// menu of it is open.
+    /// menu of it is open (its own, or a tray icon's).
     fn in_use(&self, i: usize) -> bool {
         let b = &self.bars[i];
-        (b.hiding.place() == Place::Out && pointer_in(b.rect))
-            || (b.hiding.watching() && pointer_in(b.strip()))
+        let out = b.hiding.place() == Place::Out;
+        (out && pointer_in(b.rect))
+            || (out && pointer_in(b.keep_open_strip()))
             || self.flyout.as_ref().is_some_and(|f| f.bar == i)
             || self.peek.as_ref().is_some_and(|p| p.bar == i)
+            || (out && menu_against(b.rect, b.monitor.rect))
     }
 
     fn apply_hiding(&mut self, i: usize, next: Hiding) {
@@ -189,6 +217,7 @@ impl Host {
         if was.place() == next.place() {
             return;
         }
+        self.raise_later();
         let done = if next.place() == Place::Out {
             // Drawn before it slides in: it may be out of date.
             let ready = self.bars[i].open_up();
@@ -235,8 +264,59 @@ impl Host {
         self.apply_hiding(i, next);
     }
 
+    /// Window `w` began to flash: the tucked docks with its button come out
+    /// for a moment. The one in front needs no showing.
+    pub(super) fn show_flash(&mut self, w: isize) {
+        if self.tasks.active() == Some(w) {
+            return;
+        }
+        for i in 0..self.bars.len() {
+            if self.bar_groups(i).iter().any(|g| g.windows.contains(&w)) {
+                let next = self.bars[i].hiding.flash();
+                self.apply_hiding(i, next);
+            }
+        }
+    }
+
     pub(super) fn on_away_timer(&mut self, i: usize) {
         let next = self.bars[i].hiding.look(self.in_use(i));
         self.apply_hiding(i, next);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCREEN: RectI = RectI { left: 0, top: 0, right: 1920, bottom: 1080 };
+    const DOCK: RectI = RectI { left: 600, top: 1020, right: 1320, bottom: 1072 };
+
+    #[test]
+    fn a_menu_opened_from_the_dock_keeps_it_out() {
+        // A tray icon's menu, opened upward from where the pointer was.
+        let menu = RectI { left: 1100, top: 760, right: 1340, bottom: 1040 };
+        assert!(touches(DOCK, menu));
+        // Just above it, as menus that open at the dock's edge are.
+        assert!(touches(DOCK, RectI { top: 800, bottom: 1016, ..menu }));
+        // A menu somewhere else on the screen is not the dock's.
+        assert!(!touches(DOCK, RectI { left: 100, top: 100, right: 300, bottom: 400 }));
+        assert!(!touches(DOCK, RectI { top: 700, bottom: 1000, ..menu }));
+    }
+
+    #[test]
+    fn only_something_menu_sized_counts_as_a_menu() {
+        assert!(menu_sized(RectI { left: 1100, top: 760, right: 1340, bottom: 1040 }, SCREEN));
+        // A borderless game or a video over the whole screen is no menu.
+        assert!(!menu_sized(SCREEN, SCREEN));
+        assert!(!menu_sized(RectI { left: 0, top: 500, right: 1920, bottom: 1080 }, SCREEN));
+    }
+
+    #[test]
+    fn the_dock_goes_full_width_as_its_setting_says() {
+        use crate::config::BarWidth;
+        assert!(!wants_full(BarWidth::Fit, true));
+        assert!(wants_full(BarWidth::Full, false));
+        assert!(wants_full(BarWidth::Maximized, true));
+        assert!(!wants_full(BarWidth::Maximized, false));
     }
 }

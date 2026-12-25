@@ -1,13 +1,13 @@
 //! Notification-area (tray) icon and its right-click menu.
 
 use windows::Win32::Foundation::{HWND, POINT};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
 use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, LoadIconW, MF_SEPARATOR, MF_STRING, SetForegroundWindow,
     TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
 };
-use windows::core::{HSTRING, PCWSTR};
+use windows::core::{HSTRING, PCSTR, PCWSTR, w};
 
 use crate::i18n::tr;
 use crate::events::WM_APP_TRAY;
@@ -20,6 +20,7 @@ pub enum TrayCommand {
     Quit,
     /// Turn our taskbar off and give Windows' back.
     ShowWindowsTaskbar,
+    UsePixelPerchTaskbar,
     /// Put the fetched update in place.
     Update,
 }
@@ -30,6 +31,7 @@ const ID_RESTART: u32 = 3;
 const ID_QUIT: u32 = 4;
 const ID_SHOW_TASKBAR: u32 = 5;
 const ID_UPDATE: u32 = 6;
+const ID_USE_PIXELPERCH: u32 = 7;
 /// A separator line in `menu_items`.
 const SEPARATOR: u32 = 0;
 
@@ -41,6 +43,8 @@ pub fn menu_items(paused: bool, taskbar: bool, update: bool) -> Vec<(u32, &'stat
     items.extend([(ID_SETTINGS, tr("Settings")), (ID_PAUSE, if paused { tr("Show notch") } else { tr("Pause notch") })]);
     if taskbar {
         items.push((ID_SHOW_TASKBAR, tr("Show Windows taskbar")));
+    } else {
+        items.push((ID_USE_PIXELPERCH, tr("Use PixelPerch's taskbar")));
     }
     items.extend([(SEPARATOR, ""), (ID_RESTART, tr("Restart")), (ID_QUIT, tr("Quit"))]);
     items
@@ -110,7 +114,8 @@ impl Tray {
     /// Shows the menu at the cursor and returns the chosen command.
     /// `taskbar`: our bar is replacing Windows' (offers to undo that);
     /// `update`: one can be installed.
-    pub fn show_menu(&self, paused: bool, taskbar: bool, update: bool) -> Option<TrayCommand> {
+    pub fn show_menu(&self, paused: bool, taskbar: bool, update: bool, dark: bool) -> Option<TrayCommand> {
+        theme_menus(dark);
         unsafe {
             let menu = CreatePopupMenu().ok()?;
             for (id, label) in menu_items(paused, taskbar, update) {
@@ -141,6 +146,7 @@ impl Tray {
                 ID_RESTART => Some(TrayCommand::Restart),
                 ID_QUIT => Some(TrayCommand::Quit),
                 ID_SHOW_TASKBAR => Some(TrayCommand::ShowWindowsTaskbar),
+                ID_USE_PIXELPERCH => Some(TrayCommand::UsePixelPerchTaskbar),
                 ID_UPDATE => Some(TrayCommand::Update),
                 _ => None,
             }
@@ -154,12 +160,53 @@ impl Drop for Tray {
     }
 }
 
+/// Whether menus should be dark to match `theme` (#22): its words are light.
+pub fn wants_dark_menu(theme: &crate::config::Theme) -> bool {
+    let crate::config::Rgba(r, g, b, _) = theme.text;
+    // Rec. 709 luma, 0..=255.
+    0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32 > 128.0
+}
+
+/// Makes this program's menus dark or light, as Windows' own (Explorer's,
+/// Notepad's) follow its colour mode. Windows offers this only by number in
+/// uxtheme.dll (since 2018's 1809); where those aren't there, menus stay as
+/// Windows draws them.
+fn theme_menus(dark: bool) {
+    type SetPreferredAppMode = unsafe extern "system" fn(i32) -> i32;
+    type FlushMenuThemes = unsafe extern "system" fn();
+    const FORCE_DARK: i32 = 2;
+    const FORCE_LIGHT: i32 = 3;
+    unsafe {
+        let Ok(ux) = LoadLibraryExW(w!("uxtheme.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) else { return };
+        let (Some(set), Some(flush)) = (GetProcAddress(ux, PCSTR(135 as *const u8)), GetProcAddress(ux, PCSTR(136 as *const u8))) else { return };
+        let set: SetPreferredAppMode = std::mem::transmute(set);
+        let flush: FlushMenuThemes = std::mem::transmute(flush);
+        set(if dark { FORCE_DARK } else { FORCE_LIGHT });
+        flush();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn app_menu_offers_show_windows_taskbar_only_with_the_bar_on() {
+    fn the_menu_is_dark_when_the_theme_has_light_words() {
+        use crate::config::{Rgba, Theme};
+        assert!(wants_dark_menu(&Theme::default()));
+        let light = Theme { text: Rgba(0x10, 0x10, 0x12, 0xFF), ..Theme::default() };
+        assert!(!wants_dark_menu(&light));
+    }
+
+    #[test]
+    fn app_menu_offers_only_the_other_taskbar() {
+        for update in [true, false] {
+            for enabled in [true, false] {
+                let entries = menu_items(false, enabled, update);
+                let actions: Vec<_> = entries.iter().filter(|(id, _)| matches!(*id, ID_SHOW_TASKBAR | ID_USE_PIXELPERCH)).copied().collect();
+                assert_eq!(actions, [if enabled { (ID_SHOW_TASKBAR, "Show Windows taskbar") } else { (ID_USE_PIXELPERCH, "Use PixelPerch's taskbar") }]);
+            }
+        }
         assert!(menu_items(false, true, false).iter().any(|(_, s)| *s == "Show Windows taskbar"));
         assert!(!menu_items(false, false, false).iter().any(|(_, s)| *s == "Show Windows taskbar"));
         assert!(menu_items(true, false, false).iter().any(|(_, s)| *s == "Show notch"));

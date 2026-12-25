@@ -14,10 +14,11 @@ use std::cell::Cell;
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{HMONITOR, MONITOR_DEFAULTTONEAREST, MonitorFromRect, MonitorFromWindow};
+use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetForegroundWindow, GetWindowLongW, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, OBJID_WINDOW, PostMessageW, WINEVENT_OUTOFCONTEXT,
+    GetWindowThreadProcessId, IsIconic, IsWindowArranged, IsWindowVisible, IsZoomed, OBJID_WINDOW, PostMessageW, WINEVENT_OUTOFCONTEXT,
     WINEVENT_SKIPOWNPROCESS, WS_CAPTION, WS_EX_TOPMOST, WS_THICKFRAME,
 };
 use windows::core::BOOL;
@@ -34,6 +35,15 @@ thread_local! {
     static MIN_HOOK: Cell<isize> = const { Cell::new(0) };
     static LOC_HOOK: Cell<isize> = const { Cell::new(0) };
     static LOC_PID: Cell<u32> = const { Cell::new(0) };
+    static MOVED_AT: Cell<u64> = const { Cell::new(0) };
+}
+
+/// A window being dragged says so at every step of the pointer; the app looks
+/// at it at most this often, and once more when it has come to rest.
+const MOVE_EVERY_MS: u64 = 100;
+
+fn look_at_move(last: u64, now: u64) -> bool {
+    now.saturating_sub(last) >= MOVE_EVERY_MS
 }
 
 /// An app's window on the island's screen.
@@ -46,6 +56,22 @@ pub struct AppWindow {
     pub framed: bool,
     /// Always on top (picture-in-picture, floating widgets).
     pub topmost: bool,
+    /// Snapped to a side, corner or layout by Windows.
+    pub snapped: bool,
+}
+
+/// How far below the screen's top a snapped window may start and still
+/// lie under the island (Windows' snapping leaves no gap there).
+const SNAP_TOP_SLACK: i32 = 16;
+/// How far either side of the screen's middle the island reaches, at the
+/// least: a snapped window over this band is under it.
+const ISLAND_BAND: i32 = 40;
+
+/// Whether snapped window `w` lies under the island, at the top middle of
+/// `screen` (#56): side-by-side halves both do.
+fn snapped_under_island(w: &AppWindow, screen: RectI) -> bool {
+    let mid = (screen.left + screen.right) / 2;
+    w.snapped && w.rect.top <= screen.top + SNAP_TOP_SLACK && w.rect.left < mid + ISLAND_BAND && w.rect.right > mid - ISLAND_BAND
 }
 
 /// (fullscreen, maximized) for a screen showing `windows`, front one first.
@@ -61,7 +87,7 @@ pub fn screen_state(windows: &[AppWindow], screen: RectI) -> (bool, bool) {
     let windows = windows.split(|w| is_desktop(&w.class)).next().unwrap_or_default();
     // A small always-on-top window floats over a video without ending it.
     let front = windows.iter().find(|w| !w.topmost || fills(w));
-    (front.is_some_and(fills), windows.iter().any(|w| w.zoomed || fills(w)))
+    (front.is_some_and(fills), windows.iter().any(|w| w.zoomed || fills(w) || snapped_under_island(w, screen)))
 }
 
 /// The app windows on the screen at `screen` that can matter to
@@ -90,7 +116,8 @@ pub fn app_windows(screen: RectI) -> Vec<AppWindow> {
             }
             let rect = RectI { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
             let zoomed = IsZoomed(hwnd).as_bool();
-            if walk.found.iter().any(|w| !w.topmost) && !zoomed && !is_fullscreen(rect, walk.screen, "") {
+            let snapped = !zoomed && IsWindowArranged(hwnd).as_bool();
+            if walk.found.iter().any(|w| !w.topmost) && !zoomed && !snapped && !is_fullscreen(rect, walk.screen, "") {
                 return BOOL(1);
             }
             let f = facts(hwnd);
@@ -98,7 +125,7 @@ pub fn app_windows(screen: RectI) -> Vec<AppWindow> {
             if desktop || counts_as_task(&f) {
                 let framed = GetWindowLongW(hwnd, GWL_STYLE) as u32 & (WS_THICKFRAME.0 | WS_CAPTION.0) != 0;
                 let topmost = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
-                walk.found.push(AppWindow { rect, class: f.class, zoomed, framed, topmost });
+                walk.found.push(AppWindow { rect, class: f.class, zoomed, framed, topmost, snapped });
             }
         }
         BOOL(1)
@@ -121,10 +148,19 @@ fn post() {
 }
 
 /// Re-scopes the location hook to the current foreground window's process.
-fn rehook_location() {
+/// Uses `hint` if `GetForegroundWindow()` is momentarily null during activation.
+fn rehook_location_for(hint: Option<HWND>) {
     unsafe {
+        let mut fg = GetForegroundWindow();
+        if fg.0.is_null() {
+            if let Some(h) = hint {
+                fg = h;
+            }
+        }
         let mut pid = 0u32;
-        GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
+        if !fg.0.is_null() {
+            GetWindowThreadProcessId(fg, Some(&mut pid));
+        }
         if pid == LOC_PID.with(|p| p.get()) && LOC_HOOK.with(|h| h.get()) != 0 {
             return;
         }
@@ -149,6 +185,13 @@ fn rehook_location() {
     }
 }
 
+/// Ensures the location hook tracks whichever window is currently in front.
+pub fn refresh_hook() {
+    if FG_HOOK.with(|h| h.get()) != 0 {
+        rehook_location_for(None);
+    }
+}
+
 unsafe extern "system" fn on_event(
     _hook: HWINEVENTHOOK,
     event: u32,
@@ -159,7 +202,7 @@ unsafe extern "system" fn on_event(
     _time: u32,
 ) {
     if event == EVENT_SYSTEM_FOREGROUND {
-        rehook_location();
+        rehook_location_for(Some(hwnd));
         post();
         return;
     }
@@ -169,7 +212,11 @@ unsafe extern "system" fn on_event(
     }
     // Location: only the foreground window itself, not carets/cursors/children.
     if id_object == OBJID_WINDOW.0 && id_child == 0 && hwnd == unsafe { GetForegroundWindow() } {
-        post();
+        let now = unsafe { GetTickCount64() };
+        if look_at_move(MOVED_AT.get(), now) {
+            MOVED_AT.set(now);
+            post();
+        }
     }
 }
 
@@ -193,7 +240,7 @@ pub fn start(hwnd: HWND) {
         let h = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, None, Some(on_event), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         MIN_HOOK.with(|c| c.set(h.0 as isize));
     }
-    rehook_location();
+    rehook_location_for(None);
 }
 
 /// Stops watching (hide_in_fullscreen and dodge both off, or shutdown).
@@ -216,7 +263,34 @@ mod tests {
     const SCREEN: RectI = RectI { left: 0, top: 0, right: 1920, bottom: 1080 };
 
     fn app(rect: RectI, zoomed: bool) -> AppWindow {
-        AppWindow { rect, class: "App".into(), zoomed, framed: true, topmost: false }
+        AppWindow { rect, class: "App".into(), zoomed, framed: true, topmost: false, snapped: false }
+    }
+
+    fn snapped(rect: RectI) -> AppWindow {
+        AppWindow { snapped: true, ..app(rect, false) }
+    }
+
+    #[test]
+    fn windows_snapped_side_by_side_under_the_island_count_as_maximised() {
+        // Two halves (with Windows' invisible borders) both reach the top
+        // middle, where the island is (#56).
+        let left = snapped(RectI { left: -7, top: 0, right: 967, bottom: 1087 });
+        let right = snapped(RectI { left: 953, top: 0, right: 1927, bottom: 1087 });
+        assert_eq!(screen_state(&[left.clone(), right.clone()], SCREEN), (false, true));
+        assert_eq!(screen_state(&[right], SCREEN), (false, true));
+        assert_eq!(screen_state(&[left], SCREEN), (false, true));
+    }
+
+    #[test]
+    fn a_snapped_window_away_from_the_island_does_not() {
+        // A bottom quarter, and a left third far from the middle.
+        let bottom = snapped(RectI { left: -7, top: 540, right: 967, bottom: 1087 });
+        let third = snapped(RectI { left: -7, top: 0, right: 640, bottom: 1087 });
+        assert_eq!(screen_state(&[bottom], SCREEN), (false, false));
+        assert_eq!(screen_state(&[third], SCREEN), (false, false));
+        // Not snapped, just placed at the top: it can be moved.
+        let placed = app(RectI { left: 500, top: 0, right: 1400, bottom: 900 }, false);
+        assert_eq!(screen_state(&[placed], SCREEN), (false, false));
     }
 
     #[test]
@@ -227,6 +301,18 @@ mod tests {
         assert_eq!(screen_state(&[small.clone(), max], SCREEN), (false, true));
         assert_eq!(screen_state(&[small], SCREEN), (false, false));
         assert_eq!(screen_state(&[], SCREEN), (false, false));
+    }
+
+    #[test]
+    fn a_dragged_window_is_looked_at_ten_times_a_second_at_most() {
+        let looks = (1000..2000).scan(0, |last, now| {
+            let look = look_at_move(*last, now);
+            if look {
+                *last = now;
+            }
+            Some(look)
+        });
+        assert_eq!(looks.filter(|l| *l).count(), 10);
     }
 
     #[test]

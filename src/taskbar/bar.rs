@@ -20,7 +20,7 @@ use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_HOSTBACKDROPBRUSH, DwmSetWindowAttribute};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_TOPMOST, IDC_ARROW, LoadCursorW, MA_NOACTIVATE,
+    CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_EXSTYLE, GetWindowLongW, HWND_TOPMOST, SET_WINDOW_POS_FLAGS, SWP_NOZORDER, IDC_ARROW, LoadCursorW, MA_NOACTIVATE,
     RegisterClassExW, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, WM_MOUSEACTIVATE, WNDCLASSEXW, WS_EX_NOACTIVATE,
     WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
@@ -29,9 +29,9 @@ use windows::core::{BOOL, PCWSTR, Result, w};
 use super::geometry::{self, Side};
 use super::hide::{self, Hiding, Place};
 use super::drop;
-use super::layout::{BUTTON_W, Contents, DockParts, layout_dock};
+use super::layout::{BUTTON_W, Contents, DOCK_PAD, DockParts, TRAY_W, layout_dock, stretch};
 use super::lens::{GROWTH, Lens};
-use crate::config::{BarShape, Rgba, TaskbarCfg, Theme};
+use crate::config::{BarShape, Rgba, StartLogo, StatusItem, TaskbarCfg, Theme, VerticalAlign, resolved_status_order};
 use crate::controls::panel::{battery_color, battery_glyph};
 use crate::layout::{RectF, RectI};
 use crate::log;
@@ -75,6 +75,12 @@ const HOVER_ALPHA: u8 = 0x1A;
 const RIM: Rgba = Rgba(0xFF, 0xFF, 0xFF, 0x1A);
 const LINE_H: f32 = 16.0;
 const TEXT_SIZE: f32 = 12.0;
+/// The network's speed, always showing: two short lines.
+const SPEED_TEXT: f32 = 11.0;
+/// The widest the speed gets, "↓ 99.9M", at SPEED_TEXT.
+const SPEED_TEXT_MAX: f32 = 40.0;
+/// Between the network icon and its speed.
+const SPEED_GAP: f32 = 5.0;
 const BATTERY_ICON: f32 = 16.0;
 /// Between the battery's icon and its percentage.
 const BATTERY_GAP: f32 = 3.0;
@@ -98,7 +104,6 @@ const FLASH_ALPHA: u8 = 0x60;
 const BADGE_H: f32 = 13.0;
 const BADGE_TEXT: f32 = 9.0;
 const BADGE_OVER: f32 = 5.0;
-const BADGE_DOT: f32 = 10.0;
 const BADGE_COLOR: Rgba = Rgba(0xE5, 0x39, 0x4B, 0xFF);
 /// An icon grown less than this is drawn as it is.
 const ZOOM_MIN: f32 = 1.02;
@@ -106,6 +111,16 @@ const ZOOM_MIN: f32 = 1.02;
 const GLYPH_MIC: char = '\u{E720}';
 const GLYPH_MIC_OFF: char = '\u{EC54}';
 const MIC_ICON: f32 = 15.0;
+const GLYPH_WIFI: char = '\u{E701}';
+const GLYPH_WIFI_1: char = '\u{E872}';
+const GLYPH_WIFI_2: char = '\u{E873}';
+const GLYPH_WIFI_3: char = '\u{E874}';
+const GLYPH_WIRED: char = '\u{E839}';
+/// The speaker with no, one, two and three waves.
+const GLYPH_SOUND: [char; 4] = ['\u{E992}', '\u{E993}', '\u{E994}', '\u{E995}'];
+const GLYPH_SOUND_MUTED: char = '\u{E74F}';
+/// Quick settings: sliders.
+const GLYPH_QUICK: char = '\u{E9E9}';
 const MUTED: Rgba = Rgba(0xFF, 0x6B, 0x6B, 0xFF);
 const GLYPH_MORE: char = '\u{E712}';
 const GLYPH_SEARCH: char = '\u{E721}';
@@ -121,8 +136,14 @@ pub enum BarHit {
     Tray(usize),
     Chevron,
     Mic,
-    /// The speaker: opens Windows' volume mixer.
-    Volume,
+    /// The keyboard language.
+    Lang,
+    /// The network; a click shows its speed.
+    Net,
+    /// The speaker; a click opens the volume, the wheel turns it.
+    Sound,
+    /// Quick settings, on a PC without a battery.
+    Quick,
     Battery,
     Clock,
     /// The strip that shows the desktop.
@@ -137,6 +158,40 @@ pub struct Mic {
     pub in_use: bool,
 }
 
+/// The network, as its button shows it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Net {
+    /// Wi-Fi, with its signal bars (0..=4) when Windows knows them.
+    Wifi(Option<u8>),
+    Wired,
+    Offline,
+}
+
+/// The speaker, as its button shows it: only what its glyph can tell
+/// apart, so the dock redraws when that changes and not on every step.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Sound {
+    pub muted: bool,
+    /// 0 (silent) to 3.
+    pub waves: u8,
+}
+
+impl Sound {
+    pub fn of(level: f32, muted: bool) -> Sound {
+        let waves = match level {
+            l if l < 0.01 => 0,
+            l if l < 0.34 => 1,
+            l if l < 0.67 => 2,
+            _ => 3,
+        };
+        Sound { muted, waves }
+    }
+
+    fn glyph(self) -> char {
+        if self.muted { GLYPH_SOUND_MUTED } else { GLYPH_SOUND[usize::from(self.waves.min(3))] }
+    }
+}
+
 /// Everything a dock shows, built by the host for each draw.
 pub struct BarScene {
     /// (time, date), when the dock has a clock.
@@ -147,11 +202,22 @@ pub struct BarScene {
     pub search: bool,
     /// `None` on a PC without one, or when its button is off.
     pub mic: Option<Mic>,
-    /// The speaker as (level 0..=1, muted); `None` without a sound output,
-    /// or when its button is off.
-    pub volume: Option<(f32, bool)>,
+    /// The keyboard language, with more than one to switch between.
+    pub lang: Option<super::lang::LangLabel>,
+    /// The Start button's colours.
+    pub start_logo: StartLogo,
+    /// With the Start button (#40).
+    pub start: bool,
     /// (percent, charging); `None` on a PC without a battery.
     pub battery: Option<(u8, bool)>,
+    /// `None` when its button is off.
+    pub net: Option<Net>,
+    /// The speed each way (bytes a second), when it always shows.
+    pub net_rates: Option<(f64, f64)>,
+    /// `None` without a speaker, or when its button is off.
+    pub sound: Option<Sound>,
+    /// The quick settings button, in the battery's place on a PC.
+    pub quick: bool,
     /// Every app, pinned ones first. Those that don't fit go under "more".
     pub tasks: Vec<TaskCell>,
     /// The tray icons kept on the dock (a missing picture leaves a gap).
@@ -163,6 +229,27 @@ pub struct BarScene {
     pub desktop: bool,
     /// Its short line; without it the strip shows only under the pointer.
     pub desktop_line: bool,
+}
+
+impl BarScene {
+    /// The clock is independent of the system tray. Remove controls before
+    /// layout so they leave neither empty slots nor invisible click targets.
+    pub(super) fn with_tray(mut self, show: bool) -> Self {
+        if !show {
+            self.tray.clear();
+            self.chevron = None;
+            self.mic = None;
+            self.lang = None;
+            self.battery = None;
+            self.net = None;
+            self.net_rates = None;
+            self.sound = None;
+            self.quick = false;
+            self.desktop = false;
+            self.desktop_line = false;
+        }
+        self
+    }
 }
 
 /// One app's button.
@@ -179,6 +266,16 @@ pub struct TaskCell {
     pub flashing: bool,
 }
 
+/// Whether a dock is to come above other topmost windows: its strip always,
+/// the whole dock only after it has moved.
+fn comes_forward(place: Place, moved: bool) -> bool {
+    match place {
+        Place::Tucked => true,
+        Place::Out => moved,
+        Place::Gone => false,
+    }
+}
+
 pub struct Bar {
     pub hwnd: HWND,
     pub monitor: MonitorInfo,
@@ -190,6 +287,10 @@ pub struct Bar {
     pub lens: Lens,
     /// What was last drawn, to draw again as the icons grow.
     scene: Option<BarScene>,
+    /// The part the highlight is on, to keep it there as the parts move.
+    hovered: Option<BarHit>,
+    /// Its window has moved since it last came in front (see `raise`).
+    moved: bool,
     /// The strip the dock has along its edge (physical px).
     pub area: RectI,
     /// The strip Windows holds for this dock as an app bar, if any.
@@ -221,6 +322,11 @@ pub struct Bar {
     gap: f32,
     /// The edge a notch dock hangs from; `None` for an island.
     hang: Option<Edge>,
+    /// Along the screen's whole edge rather than fitted to its contents.
+    pub full: bool,
+    /// Down a side: icons start at the top rather than being centred.
+    top: bool,
+    status_order: [StatusItem; 8],
 }
 
 fn register_class() {
@@ -317,6 +423,13 @@ fn settles_in(window: RectI, dock: RectI, place: Place) -> bool {
     place == Place::Out && contains(window, dock)
 }
 
+/// The gap to the screen's edge and the corners' radius (DIP). Full width,
+/// the dock lies flat on the edge with square corners, like Windows' own
+/// taskbar (#37).
+fn flat(full: bool, gap: f32) -> (f32, f32) {
+    if full { (0.0, 0.0) } else { (gap, DOCK_RADIUS) }
+}
+
 /// `dock` in the window's own coordinates, for the window's region: the
 /// pointer beside the dock goes to what is under it.
 fn region_in(dock: RectI, window: RectI) -> RectI {
@@ -329,8 +442,11 @@ impl Bar {
         let (thick, gap) = (cfg.height_dip(), cfg.gap_dip());
         let notch = cfg.shape == BarShape::Notch;
         let hang = notch.then(|| edge_of(side));
-        let area = geometry::reserve_rect(mon.rect, mon.scale, thick + rest_swell(), gap, side);
-        let first = geometry::dock_rect(area, mon.scale, thick, gap, thick, side);
+        let full = cfg.width == crate::config::BarWidth::Full;
+        let top = cfg.vertical_align == VerticalAlign::Top;
+        let (edge, _) = flat(full, gap);
+        let area = geometry::reserve_rect(mon.rect, mon.scale, thick + rest_swell(), edge, side);
+        let first = geometry::dock_rect(area, mon.scale, thick, edge, thick, side, top);
         let hwnd = create_window(first)?;
         let visual = match IslandVisual::new(dev, hwnd) {
             Ok(v) => v,
@@ -350,6 +466,7 @@ impl Bar {
             visual,
             parts: DockParts::default(),
             hits: Vec::new(),
+            hovered: None, moved: false,
             lens: Lens::default(),
             scene: None,
             area,
@@ -368,6 +485,9 @@ impl Bar {
             icons: icon_scale(cfg.icon_scale(), thick),
             gap,
             hang,
+            full,
+            top,
+            status_order: resolved_status_order(&cfg.status_order),
         };
         bar.place(dev)?;
         drop::accept(hwnd);
@@ -378,7 +498,7 @@ impl Bar {
     /// change) and puts a drawn dock back in the middle of it.
     pub fn place(&mut self, dev: &RenderDevice) -> Result<()> {
         let s = self.monitor.scale;
-        self.area = geometry::reserve_rect(self.monitor.rect, s, self.thick + rest_swell(), self.gap, self.side);
+        self.area = geometry::reserve_rect(self.monitor.rect, s, self.thick + rest_swell(), self.edge_gap(), self.side);
         // One surface big enough for any size the dock can take.
         let more = (Lens::full(0.0).swell() * s).ceil();
         let (mw, mh) = if self.side.is_vertical() { (more, 0.0) } else { (0.0, more) };
@@ -394,16 +514,26 @@ impl Bar {
 
     /// Where a dock with contents `len` long goes, swollen by `swell` (DIP).
     fn dock_for(&self, len: f32, swell: f32) -> RectI {
-        geometry::dock_rect(self.area, self.monitor.scale, self.thick + swell, self.gap, self.dock_len(len), self.side)
+        geometry::dock_rect(self.area, self.monitor.scale, self.thick + swell, self.edge_gap(), self.dock_len(len), self.side, self.top)
+    }
+
+    /// Between the dock and the screen's edge (DIP): none while full width.
+    fn edge_gap(&self) -> f32 {
+        flat(self.full, self.gap).0
+    }
+
+    fn radius_dip(&self) -> f32 {
+        flat(self.full, self.gap).1
     }
 
     fn radius_px(&self) -> f32 {
-        DOCK_RADIUS * self.monitor.scale
+        self.radius_dip() * self.monitor.scale
     }
 
-    /// The notch's shoulder width at each end (DIP); 0 for an island.
+    /// The notch's shoulder width at each end (DIP); 0 for an island, and
+    /// for a dock lying flat across the whole edge.
     fn shoulder(&self) -> f32 {
-        if self.hang.is_some() { whole_px_dip(SHOULDER, self.monitor.scale) } else { 0.0 }
+        if self.hang.is_some() && !self.full { whole_px_dip(SHOULDER, self.monitor.scale) } else { 0.0 }
     }
 
     fn shoulder_px(&self) -> f32 {
@@ -427,7 +557,13 @@ impl Bar {
         let r = if place == Place::Tucked { hide::strip_rect(r, self.monitor.rect, STRIP_PX, self.side) } else { r };
         self.rect = r;
         let show = if place == Place::Gone { SWP_HIDEWINDOW } else { SWP_SHOWWINDOW };
-        unsafe { SetWindowPos(self.hwnd, Some(HWND_TOPMOST), r.left, r.top, r.width(), r.height(), SWP_NOACTIVATE | show)? };
+        // It keeps its place among the topmost windows: Windows may just be
+        // bringing the windows back (Win+D), and one it puts behind a dock
+        // that has come in front of another topmost window would stay on top
+        // of everything (#194). `raise` follows once they have settled.
+        let order = if self.is_topmost() { SWP_NOZORDER } else { SET_WINDOW_POS_FLAGS(0) };
+        unsafe { SetWindowPos(self.hwnd, Some(HWND_TOPMOST), r.left, r.top, r.width(), r.height(), SWP_NOACTIVATE | show | order)? };
+        self.moved = true;
         self.clip(None);
         Ok(())
     }
@@ -461,20 +597,38 @@ impl Bar {
         Ok(())
     }
 
-    /// A tucked dock's strip goes above other topmost windows again: one of
-    /// them over it would take the pointer that calls the dock.
-    pub fn raise_strip(&self) {
-        if self.hiding.place() == Place::Tucked {
+    fn is_topmost(&self) -> bool {
+        unsafe { GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
+    }
+
+    /// Above other topmost windows again: a dock that has moved, and a tucked
+    /// one's strip, as a window over it would take the pointer that calls the
+    /// dock. Only once the windows have settled (see `set_window`).
+    pub fn raise(&mut self) {
+        let moved = std::mem::take(&mut self.moved);
+        // Never over a game that holds the screen: it would minimise (#37).
+        if comes_forward(self.hiding.place(), moved) && !crate::monitors::game_holds_screen() {
             unsafe {
                 let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             }
         }
     }
 
+    /// Back above our tray window, which has just come in front: while the
+    /// desktop shows, Windows remembers the order the windows had (#194).
+    pub fn raise_again(&mut self) {
+        self.moved = true;
+        self.raise();
+    }
+
     /// Where the dock is when out and the pointer elsewhere (physical px);
     /// `None` until drawn.
     pub fn dock(&self) -> Option<RectI> {
         self.rest
+    }
+
+    pub(super) fn keep_open_strip(&self) -> RectI {
+        hide::keep_open_strip(self.dock.unwrap_or(self.rect), self.monitor.rect, STRIP_PX, self.side)
     }
 
     /// Where the pointer calls a tucked dock.
@@ -484,7 +638,7 @@ impl Bar {
 
     /// From its place to just past its edge (px).
     fn way_out(&self) -> Vector2 {
-        let t = ((self.thick + self.gap) * self.monitor.scale).ceil();
+        let t = ((self.thick + self.edge_gap()) * self.monitor.scale).ceil();
         match self.side {
             Side::Left => Vector2 { x: -t, y: 0.0 },
             Side::Right => Vector2 { x: t, y: 0.0 },
@@ -564,6 +718,20 @@ impl Bar {
         Ok(true)
     }
 
+    /// Only the speed changed: paints it again without laying the dock out
+    /// or touching the hover highlight. The speed's width is fixed, so
+    /// nothing moves; a full draw each second made the button flicker.
+    pub fn set_net_rates(&mut self, dev: &RenderDevice, text: &TextCache, theme: &Theme, rates: (f64, f64)) {
+        let Some(scene) = &mut self.scene else { return };
+        if scene.net_rates.is_none() { return; }
+        scene.net_rates = Some(rates);
+        self.repaint(dev, text, theme);
+    }
+
+    pub fn set_status_order(&mut self, order: &[StatusItem]) {
+        self.status_order = resolved_status_order(order);
+    }
+
     pub fn draw(&mut self, dev: &RenderDevice, text: &TextCache, theme: &Theme, scene: BarScene) {
         let hover = scene.hover;
         self.scene = Some(scene);
@@ -576,6 +744,9 @@ impl Bar {
     pub fn draw_lens(&mut self, dev: &RenderDevice, text: &TextCache, theme: &Theme) {
         self.lay_out();
         self.repaint(dev, text, theme);
+        // The icons moved as they grew: the highlight goes with its own,
+        // never staying on the spot it was first put (a fast pointer).
+        self.show_hover(self.hovered, theme);
     }
 
     /// Puts the dock and its parts where the scene and the lens want them.
@@ -585,18 +756,25 @@ impl Bar {
         let vertical = self.side.is_vertical();
         let span = if vertical { self.area.height() } else { self.area.width() } as f32 / s - 2.0 * self.shoulder();
         let contents = Contents {
+            no_start: !scene.start,
             tasks: scene.tasks.len(),
             tray: scene.tray.len(),
             chevron: scene.chevron.is_some(),
             search: scene.search,
             mic: scene.mic.is_some(),
-            volume: scene.volume.is_some(),
+            lang: scene.lang.is_some(),
+            net: scene.net.is_some(),
+            net_speed: scene.net_rates.is_some(),
+            sound: scene.sound.is_some(),
+            quick: scene.quick,
             battery: scene.battery.is_some(),
             clock: scene.clock.is_some(),
             desktop: scene.desktop,
+            status_order: self.status_order,
         };
         let swell = rest_swell() + bump(&self.lens);
         let parts = layout_dock(self.thick + swell, span, vertical, contents, BUTTON_W * self.icons);
+        let parts = if self.full { stretch(&parts, span, vertical, self.top) } else { parts };
         let dock = self.dock_for(parts.len, swell);
         let rest = self.dock_for(parts.len, rest_swell());
         self.rest = Some(rest);
@@ -643,7 +821,7 @@ impl Bar {
             w: dock.width() as f32 / s - 2.0 * dx,
             h: dock.height() as f32 / s - 2.0 * dy,
         };
-        let look = Look { theme, side: self.side, lens: self.lens, hair: 1.0 / s, icons: self.icons };
+        let look = Look { theme, side: self.side, lens: self.lens, hair: 1.0 / s, icons: self.icons, radius: self.radius_dip() };
         let res = draw_on(self.visual.content_surface(), &dev.dwrite, text, theme, s, |p| paint(p, &self.parts, body, scene, &look));
         if let Err(e) = res {
             log::debug(&format!("taskbar draw failed: {e}"));
@@ -652,6 +830,7 @@ impl Bar {
 
     /// Glides the glass highlight to the part under the pointer (or fades it).
     pub fn show_hover(&mut self, part: Option<BarHit>, theme: &Theme) {
+        self.hovered = part;
         let s = self.monitor.scale;
         let vertical = self.side.is_vertical();
         // It glides straight to the size its icon is growing to.
@@ -665,9 +844,12 @@ impl Bar {
             let app = matches!(hit, BarHit::Start | BarHit::Search | BarHit::Task(_));
             let grows = app && full.is_some();
             let r = match hit {
-                BarHit::Battery if !vertical => wide_highlight(cell, self.side, HIGHLIGHT),
-                BarHit::Battery | BarHit::Clock | BarHit::Desktop => wide_highlight(cell, self.side, self.thick - 2.0 * WIDE_INSET),
-                _ => highlight_rect(cell, self.side, if grows { 1.0 + GROWTH } else { 1.0 } * if app { self.icons } else { 1.0 }),
+                BarHit::Tray(_) | BarHit::Chevron | BarHit::Mic | BarHit::Sound | BarHit::Quick
+                | BarHit::Battery | BarHit::Clock | BarHit::Lang | BarHit::Net => tray_highlight(cell, self.side, self.icons),
+                BarHit::Desktop => wide_highlight(without_the_end(cell, self.side), self.side, self.thick - 2.0 * WIDE_INSET),
+                _ => {
+                    highlight_rect(cell, self.side, if grows { 1.0 + GROWTH } else { 1.0 } * self.icons)
+                }
             };
             RectF { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s }
         });
@@ -754,23 +936,42 @@ impl Drop for Bar {
     }
 }
 
+/// The "Show desktop" strip with the dock's end after it: the pointer pushed
+/// into the corner is on it (#108).
+fn to_the_end(strip: RectF) -> RectF {
+    if strip.w > strip.h { RectF { h: strip.h + DOCK_PAD, ..strip } } else { RectF { w: strip.w + DOCK_PAD, ..strip } }
+}
+
+/// The strip alone again, for its light: the line stands in its middle.
+fn without_the_end(hit: RectF, side: Side) -> RectF {
+    if side.is_vertical() { RectF { h: hit.h - DOCK_PAD, ..hit } } else { RectF { w: hit.w - DOCK_PAD, ..hit } }
+}
+
 /// Every clickable part, in DIPs.
-fn hits_of(p: &DockParts) -> Vec<(RectF, BarHit)> {
-    let mut v = vec![(p.start, BarHit::Start)];
+pub(super) fn hits_of(p: &DockParts) -> Vec<(RectF, BarHit)> {
+    let mut v: Vec<(RectF, BarHit)> = has_room(p.start).then_some((p.start, BarHit::Start)).into_iter().collect();
     v.extend(p.search.map(|r| (r, BarHit::Search)));
     v.extend(p.tasks.iter().enumerate().map(|(i, r)| (*r, BarHit::Task(i))));
     v.extend(p.more.map(|r| (r, BarHit::More)));
     v.extend(p.chevron.map(|r| (r, BarHit::Chevron)));
     v.extend(p.tray.iter().enumerate().map(|(i, r)| (*r, BarHit::Tray(i))));
     v.extend(p.mic.map(|r| (r, BarHit::Mic)));
-    v.extend(p.volume.map(|r| (r, BarHit::Volume)));
+    v.extend(p.net.map(|r| (r, BarHit::Net)));
+    v.extend(p.sound.map(|r| (r, BarHit::Sound)));
+    v.extend(p.quick.map(|r| (r, BarHit::Quick)));
+    v.extend(p.lang.map(|r| (r, BarHit::Lang)));
     v.extend(p.battery.map(|r| (r, BarHit::Battery)));
     v.extend(p.clock.map(|r| (r, BarHit::Clock)));
-    v.extend(p.desktop.map(|r| (r, BarHit::Desktop)));
+    v.extend(p.desktop.map(|r| (to_the_end(r), BarHit::Desktop)));
     v
 }
 
-fn hit_at(hits: &[(RectF, BarHit)], x: f32, y: f32) -> Option<BarHit> {
+/// Whether a part takes any room (Start can be switched off).
+fn has_room(r: RectF) -> bool {
+    r.w > 0.0 && r.h > 0.0
+}
+
+pub(super) fn hit_at(hits: &[(RectF, BarHit)], x: f32, y: f32) -> Option<BarHit> {
     hits.iter().find(|(r, _)| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h).map(|(_, h)| *h)
 }
 
@@ -808,6 +1009,8 @@ struct Look<'a> {
     hair: f32,
     /// The icon size chosen (see `icon_scale`).
     icons: f32,
+    /// Its corners (DIP): square while it lies flat.
+    radius: f32,
 }
 
 impl Look<'_> {
@@ -822,9 +1025,11 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
     let (theme, side, hair) = (look.theme, look.side, look.hair);
     // The glass catches the light on the side facing the middle of the
     // screen; the light follows the corners round and dies away there.
-    let (lit, dark) = (rim_point(body, 0.0, 0.0, side), rim_point(body, DOCK_RADIUS, 0.0, side));
-    p.fading_stroke(&rim_path(body, DOCK_RADIUS, hair / 2.0, side), hair, RIM, lit, dark);
-    windows_logo(p, parts.start, scene.accent, look.zoom(parts.start));
+    let (lit, dark) = (rim_point(body, 0.0, 0.0, side), rim_point(body, look.radius, 0.0, side));
+    p.fading_stroke(&rim_path(body, look.radius, hair / 2.0, side), hair, RIM, lit, dark);
+    if has_room(parts.start) {
+        windows_logo(p, parts.start, logo_colours(scene.start_logo, scene.accent), look.zoom(parts.start));
+    }
     if let Some(cell) = parts.search {
         p.icon(GLYPH_SEARCH, cell, SEARCH_ICON * look.zoom(cell), theme.text);
     }
@@ -845,26 +1050,39 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
         p.round_rect(line, 0.5, faint);
     }
     if let (Some(cell), Some(open)) = (parts.chevron, scene.chevron) {
-        p.icon(chevron_glyph(side, open), cell, CHEVRON, theme.text);
+        p.icon(chevron_glyph(side, open), cell, CHEVRON * look.icons, theme.text);
     }
     for (cell, bmp) in parts.tray.iter().zip(&scene.tray) {
         if let Some(bmp) = bmp {
-            p.crisp_image(bmp, centred(*cell, TRAY_ICON));
+            p.crisp_image(bmp, centred(*cell, TRAY_ICON * look.icons));
         }
     }
     if let (Some(cell), Some(m)) = (parts.mic, scene.mic) {
         let (glyph, color) = mic_look(m, scene.accent, theme);
-        p.icon(glyph, cell, MIC_ICON, color);
+        p.icon(glyph, cell, MIC_ICON * look.icons, color);
     }
-    if let (Some(cell), Some((level, muted))) = (parts.volume, scene.volume) {
-        let color = if muted || level <= 0.0 { MUTED } else { theme.text };
-        p.icon(crate::controls::panel::volume_glyph(level, muted), cell, MIC_ICON, color);
+    if let (Some(cell), Some(l)) = (parts.lang, &scene.lang) {
+        language(p, cell, theme, l, side.is_vertical(), look.icons);
+    }
+    if let Some(cell) = parts.net {
+        let icon = scene.net.map(|n| net_look(n, theme));
+        match (icon, scene.net_rates) {
+            (_, Some(rates)) => net_speed(p, cell, icon, rates, theme, side.is_vertical(), look.icons),
+            (Some((glyph, color)), None) => p.icon(glyph, cell, MIC_ICON * look.icons, color),
+            (None, None) => {}
+        }
+    }
+    if let (Some(cell), Some(s)) = (parts.sound, scene.sound) {
+        p.icon(s.glyph(), cell, MIC_ICON * look.icons, theme.text);
+    }
+    if let Some(cell) = parts.quick.filter(|_| scene.quick) {
+        p.icon(GLYPH_QUICK, cell, MIC_ICON * look.icons, theme.text);
     }
     if let (Some(cell), Some(level)) = (parts.battery, scene.battery) {
-        battery(p, cell, level, theme, side.is_vertical());
+        battery(p, cell, level, theme, side.is_vertical(), look.icons);
     }
     if let (Some(cell), Some(now)) = (parts.clock, &scene.clock) {
-        clock(p, cell, theme, now);
+        clock(p, cell, theme, now, look.icons);
     }
     if let Some(cell) = parts.desktop.filter(|_| scene.desktop_line) {
         p.round_rect(desktop_mark(cell, side), 1.0, faint);
@@ -904,15 +1122,9 @@ fn task(p: &mut Painter, cell: RectF, t: &TaskCell, accent: Rgba, look: &Look) {
     }
     if let Some(n) = &t.badge {
         let st = TextStyle { size: BADGE_TEXT, weight: 700, color: Rgba(0xFF, 0xFF, 0xFF, 0xFF), align: Align::Center, ..TextStyle::default() };
-        if n.is_empty() {
-            // Something new that can't be counted: a dot.
-            let r = RectF { x: icon.x + icon.w + BADGE_OVER - BADGE_DOT, y: icon.y - BADGE_OVER, w: BADGE_DOT, h: BADGE_DOT };
-            p.round_rect(r, BADGE_DOT / 2.0, BADGE_COLOR);
-        } else {
-            let r = badge_rect(icon, p.text_width(n, &st));
-            p.round_rect(r, BADGE_H / 2.0, BADGE_COLOR);
-            p.text(n, r, &st);
-        }
+        let r = badge_rect(icon, p.text_width(n, &st));
+        p.round_rect(r, BADGE_H / 2.0, BADGE_COLOR);
+        p.text(n, r, &st);
     }
     if t.running {
         let c = if t.active { accent } else { theme.subtext };
@@ -945,10 +1157,33 @@ fn wide_highlight(cell: RectF, side: Side, thick: f32) -> RectF {
     }
 }
 
+/// A tray button follows the full dock height, with equal margins above
+/// and below. Preserve its width and the gaps between neighbouring buttons.
+fn tray_highlight(cell: RectF, side: Side, zoom: f32) -> RectF {
+    let (along, across) = if side.is_vertical() { (cell.h, cell.w) } else { (cell.w, cell.h) };
+    let size = (across - 2.0 * HIGHLIGHT_EDGE).max(2.0 * LINE_H * zoom + 2.0).min(across);
+    if along > TRAY_W * zoom {
+        return wide_highlight(cell, side, size);
+    }
+    let width = along - HIGHLIGHT_APART;
+    let (w, h) = if side.is_vertical() { (size, width) } else { (width, size) };
+    RectF { x: cell.x + (cell.w - w) / 2.0, y: cell.y + (cell.h - h) / 2.0, w, h }
+}
+
 /// The battery's icon and the start of its percentage, centred together.
-fn battery_spots(cell: RectF, text_w: f32) -> (RectF, f32) {
-    let x = cell.x + (cell.w - BATTERY_ICON - BATTERY_GAP - text_w) / 2.0;
-    (RectF { x, w: BATTERY_ICON, ..cell }, x + BATTERY_ICON + BATTERY_GAP)
+fn battery_spots(cell: RectF, text_w: f32, zoom: f32) -> (RectF, f32) {
+    let (icon, gap) = (BATTERY_ICON * zoom, BATTERY_GAP * zoom);
+    let x = cell.x + (cell.w - icon - gap - text_w) / 2.0;
+    (RectF { x, w: icon, ..cell }, x + icon + gap)
+}
+
+/// The network icon (if it shows) and the start of its speed, centred
+/// together.
+fn speed_spots(cell: RectF, icon: bool, text_w: f32, zoom: f32) -> (RectF, f32) {
+    let icon_size = MIC_ICON * zoom;
+    let icon_w = if icon { icon_size + SPEED_GAP * zoom } else { 0.0 };
+    let x = cell.x + (cell.w - icon_w - text_w) / 2.0;
+    (RectF { x, w: icon_size, ..cell }, x + icon_w)
 }
 
 /// The icon size chosen, made smaller where the dock is too thin for it:
@@ -973,15 +1208,36 @@ fn pill_rect(cell: RectF, side: Side, active: bool, zoom: f32) -> RectF {
     }
 }
 
+/// The Start squares' colours: top left, top right, bottom left, bottom right.
+fn logo_colours(logo: StartLogo, accent: Rgba) -> [Rgba; 4] {
+    match logo {
+        StartLogo::Accent => [accent; 4],
+        // Windows' blue, light at the top left and deepest at the bottom right.
+        StartLogo::Windows => [Rgba(0x4C, 0xC2, 0xFF, 0xFF), Rgba(0x2B, 0xA4, 0xF5, 0xFF), Rgba(0x1A, 0x92, 0xEC, 0xFF), Rgba(0x00, 0x78, 0xD4, 0xFF)],
+    }
+}
+
 /// Four squares, centred in the Start cell.
-fn windows_logo(p: &mut Painter, cell: RectF, c: Rgba, zoom: f32) {
+fn windows_logo(p: &mut Painter, cell: RectF, colours: [Rgba; 4], zoom: f32) {
     let size = LOGO * zoom;
     let sq = (size - LOGO_GAP) / 2.0;
     let x0 = cell.x + (cell.w - size) / 2.0;
     let y0 = cell.y + (cell.h - size) / 2.0;
-    for (dx, dy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+    for ((dx, dy), c) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)].into_iter().zip(colours) {
         let r = RectF { x: x0 + dx * (sq + LOGO_GAP), y: y0 + dy * (sq + LOGO_GAP), w: sq, h: sq };
         p.round_rect(r, 1.5, c);
+    }
+}
+
+/// Wi-Fi by its bars, a cable when wired, a faint Wi-Fi when offline.
+fn net_look(n: Net, theme: &Theme) -> (char, Rgba) {
+    match n {
+        Net::Wifi(Some(0 | 1)) => (GLYPH_WIFI_1, theme.text),
+        Net::Wifi(Some(2)) => (GLYPH_WIFI_2, theme.text),
+        Net::Wifi(Some(3)) => (GLYPH_WIFI_3, theme.text),
+        Net::Wifi(_) => (GLYPH_WIFI, theme.text),
+        Net::Wired => (GLYPH_WIRED, theme.text),
+        Net::Offline => (GLYPH_WIFI, theme.subtext),
     }
 }
 
@@ -996,36 +1252,172 @@ fn mic_look(m: Mic, accent: Rgba, theme: &Theme) -> (char, Rgba) {
 
 /// The battery icon (green while charging) and its percentage: side by side,
 /// or the icon over the percentage on a narrow dock.
-fn battery(p: &mut Painter, cell: RectF, (pct, charging): (u8, bool), theme: &Theme, narrow: bool) {
+fn battery(p: &mut Painter, cell: RectF, (pct, charging): (u8, bool), theme: &Theme, narrow: bool, zoom: f32) {
     let (glyph, color) = (battery_glyph(pct, charging), battery_color(charging, theme));
     let label = format!("{pct}%");
     let mid = cell.y + cell.h / 2.0;
+    let line = LINE_H * zoom;
+    let size = TEXT_SIZE * zoom;
     if narrow {
-        let st = TextStyle { size: TEXT_SIZE, color: theme.text, align: Align::Center, ..TextStyle::default() };
-        p.icon(glyph, RectF { y: mid - LINE_H, h: LINE_H, ..cell }, BATTERY_ICON, color);
-        p.text(&label, RectF { y: mid, h: LINE_H, ..cell }, &st);
+        let st = TextStyle { size, color: theme.text, align: Align::Center, ..TextStyle::default() };
+        p.icon(glyph, RectF { y: mid - line, h: line, ..cell }, BATTERY_ICON * zoom, color);
+        p.text(&label, RectF { y: mid, h: line, ..cell }, &st);
     } else {
-        let st = TextStyle { size: TEXT_SIZE, color: theme.text, align: Align::Left, ..TextStyle::default() };
-        let (icon, x) = battery_spots(cell, p.text_width(&label, &st));
-        p.icon(glyph, icon, BATTERY_ICON, color);
-        p.text(&label, RectF { x, y: mid - LINE_H / 2.0, w: cell.x + cell.w - x, h: LINE_H }, &st);
+        let st = TextStyle { size, color: theme.text, align: Align::Left, ..TextStyle::default() };
+        let (icon, x) = battery_spots(cell, p.text_width(&label, &st), zoom);
+        p.icon(glyph, icon, BATTERY_ICON * zoom, color);
+        p.text(&label, RectF { x, y: mid - line / 2.0, w: cell.x + cell.w - x, h: line }, &st);
     }
 }
 
 /// Time over date, centred in its cell.
-fn clock(p: &mut Painter, cell: RectF, theme: &Theme, (time, date): &(String, String)) {
-    let st = TextStyle { size: TEXT_SIZE, color: theme.text, align: Align::Center, ..TextStyle::default() };
+/// The language over its region, like the clock; just the language down a side.
+fn language(p: &mut Painter, cell: RectF, theme: &Theme, l: &super::lang::LangLabel, vertical: bool, zoom: f32) {
+    let st = TextStyle { size: TEXT_SIZE * zoom, color: theme.text, align: Align::Center, ..TextStyle::default() };
+    let mid = cell.y + cell.h / 2.0;
+    let line = LINE_H * zoom;
+    if vertical || l.region.is_empty() {
+        p.text(&l.lang, RectF { y: mid - line / 2.0, h: line, ..cell }, &st);
+        return;
+    }
+    let sub = TextStyle { color: theme.subtext, ..st.clone() };
+    p.text(&l.lang, RectF { y: mid - line, h: line, ..cell }, &st);
+    p.text(&l.region, RectF { y: mid, h: line, ..cell }, &sub);
+}
+
+/// The network's speed down and up, beside its icon (under it down a side),
+/// or alone when the icon is off.
+fn net_speed(p: &mut Painter, cell: RectF, icon: Option<(char, Rgba)>, rates: (f64, f64), theme: &Theme, vertical: bool, zoom: f32) {
+    let (down, up) = super::net::speed_lines(rates);
+    let size = SPEED_TEXT * zoom;
+    let tray = TRAY_W * zoom;
+    let (spot, rest, align) = if vertical {
+        let top = if icon.is_some() { tray } else { 0.0 };
+        (RectF { h: tray, ..cell }, RectF { y: cell.y + top, h: cell.h - top, ..cell }, Align::Center)
+    } else {
+        // Icon and lines centred together, the arrows lined up.
+        let st = TextStyle { size, ..TextStyle::default() };
+        let text_w = p.text_width(&down, &st).max(p.text_width(&up, &st)).ceil();
+        let (spot, x) = speed_spots(cell, icon.is_some(), text_w, zoom);
+        (spot, RectF { x, w: text_w + 1.0, ..cell }, Align::Left)
+    };
+    if let Some((glyph, color)) = icon {
+        p.icon(glyph, spot, MIC_ICON * zoom, color);
+    }
+    let st = TextStyle { size, color: theme.text, align, ..TextStyle::default() };
+    let (mid, line) = (rest.y + rest.h / 2.0, (SPEED_TEXT + 3.0) * zoom);
+    p.text(&down, RectF { y: mid - line, h: line, ..rest }, &st);
+    p.text(&up, RectF { y: mid, h: line, ..rest }, &TextStyle { color: theme.subtext, ..st.clone() });
+}
+
+fn clock(p: &mut Painter, cell: RectF, theme: &Theme, (time, date): &(String, String), zoom: f32) {
+    let st = TextStyle { size: TEXT_SIZE * zoom, color: theme.text, align: Align::Center, ..TextStyle::default() };
     let sub = TextStyle { color: theme.subtext, ..st.clone() };
     let mid = cell.y + cell.h / 2.0;
-    p.text(time, RectF { y: mid - LINE_H, h: LINE_H, ..cell }, &st);
-    p.text(date, RectF { y: mid, h: LINE_H, ..cell }, &sub);
+    let line = LINE_H * zoom;
+    p.text(time, RectF { y: mid - line, h: line, ..cell }, &st);
+    p.text(date, RectF { y: mid, h: line, ..cell }, &sub);
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_dock_comes_in_front_after_it_moved_and_its_strip_always() {
+        assert!(comes_forward(Place::Out, true) && !comes_forward(Place::Out, false));
+        assert!(comes_forward(Place::Tucked, true) && comes_forward(Place::Tucked, false));
+        // Nothing is shown over a fullscreen app.
+        assert!(!comes_forward(Place::Gone, true));
+    }
+
+    /// Why the dock keeps its place in front when it moves (#194): a window
+    /// put behind the first of two topmost ones becomes topmost itself.
+    /// cargo test live_a_window_put_between -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn live_a_window_put_between_topmost_ones_stays_on_top() {
+        use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongW, WINDOW_EX_STYLE, WS_EX_NOACTIVATE};
+        let make = |ex: WINDOW_EX_STYLE| unsafe { CreateWindowExW(ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Static"), w!(""), WS_POPUP, 0, 0, 1, 1, None, None, None, None).unwrap() };
+        let topmost = |h: HWND| unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
+        let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        let (dock, other, app) = (make(WS_EX_TOPMOST), make(WS_EX_TOPMOST), make(WINDOW_EX_STYLE(0)));
+        unsafe {
+            let first = |h: HWND| SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, keep).unwrap();
+            first(dock);
+            first(other);
+            println!("at first topmost: {}", topmost(app));
+            // The dock jumps in front just before the window is put behind it.
+            first(dock);
+            SetWindowPos(app, Some(dock), 0, 0, 0, 0, keep).unwrap();
+            println!("behind the dock, with another below: topmost {}", topmost(app));
+            for h in [dock, other, app] {
+                DestroyWindow(h).unwrap();
+            }
+        }
+    }
+
     use super::*;
 
     const MIC_TEST_ACCENT: Rgba = Rgba(1, 2, 3, 0xFF);
+
+    #[test]
+    fn the_network_button_shows_its_signal() {
+        let t = Theme::default();
+        assert_eq!(net_look(Net::Wifi(Some(4)), &t).0, GLYPH_WIFI);
+        assert_eq!(net_look(Net::Wifi(None), &t).0, GLYPH_WIFI);
+        assert_eq!(net_look(Net::Wifi(Some(1)), &t).0, GLYPH_WIFI_1);
+        assert_eq!(net_look(Net::Wifi(Some(2)), &t).0, GLYPH_WIFI_2);
+        assert_eq!(net_look(Net::Wifi(Some(3)), &t).0, GLYPH_WIFI_3);
+        assert_eq!((GLYPH_WIFI_1, GLYPH_WIFI_2, GLYPH_WIFI_3), ('\u{E872}', '\u{E873}', '\u{E874}'));
+        assert_eq!(net_look(Net::Wired, &t), (GLYPH_WIRED, t.text));
+        assert_eq!(net_look(Net::Offline, &t), (GLYPH_WIFI, t.subtext));
+    }
+
+    #[test]
+    fn a_full_width_dock_lies_flat_on_the_edge_with_square_corners() {
+        assert_eq!(flat(true, 8.0), (0.0, 0.0), "like Windows' own taskbar (#37)");
+        assert_eq!(flat(false, 8.0), (8.0, DOCK_RADIUS));
+    }
+
+    #[test]
+    fn the_speaker_shows_the_level_in_waves_and_a_cross_when_muted() {
+        let at = |level, muted| Sound::of(level, muted).glyph();
+        assert_eq!(at(0.5, true), GLYPH_SOUND_MUTED);
+        assert_eq!(at(0.0, false), GLYPH_SOUND[0]);
+        assert_eq!(at(0.2, false), GLYPH_SOUND[1]);
+        assert_eq!(at(0.5, false), GLYPH_SOUND[2]);
+        assert_eq!(at(1.0, false), GLYPH_SOUND[3]);
+        // A level the glyph can't show doesn't count as a change.
+        assert_eq!(Sound::of(0.50, false), Sound::of(0.52, false));
+        assert_ne!(Sound::of(0.50, false), Sound::of(0.50, true));
+    }
+
+    #[test]
+    fn tray_highlights_follow_the_dock_height_on_each_edge() {
+        for side in [Side::Bottom, Side::Top, Side::Left, Side::Right] {
+            for (across, expected) in [(30.0, 30.0), (40.0, 34.0), (48.0, 40.0), (76.0, 68.0)] {
+                for along in [26.0, TRAY_W, 48.0, 74.0] {
+                    let (w, h) = if side.is_vertical() { (across, along) } else { (along, across) };
+                    let cell = RectF { x: 31.5, y: 12.0, w, h };
+                    let hl = tray_highlight(cell, side, 1.0);
+                    let (len, thickness) = if side.is_vertical() { (hl.h, hl.w) } else { (hl.w, hl.h) };
+                    assert_eq!(thickness, expected);
+                    assert_eq!(len, along - if along > TRAY_W { 6.0 } else { 4.0 });
+                    assert_eq!(hl.x + hl.w / 2.0, cell.x + w / 2.0);
+                    assert_eq!(hl.y + hl.h / 2.0, cell.y + h / 2.0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_start_logo_takes_the_accent_or_windows_blue() {
+        assert_eq!(logo_colours(StartLogo::Accent, MIC_TEST_ACCENT), [MIC_TEST_ACCENT; 4]);
+        let blue = logo_colours(StartLogo::Windows, MIC_TEST_ACCENT);
+        // Light at the top left, darkest at the bottom right, all blue.
+        assert!(blue[0].2 >= blue[1].2 && blue[1].2 >= blue[3].2);
+        assert!(blue[0].1 > blue[3].1);
+        assert!(blue.iter().all(|c| c.2 > c.0 && c.3 == 0xFF));
+    }
 
     #[test]
     fn the_rim_runs_round_both_corners_without_a_gap() {
@@ -1076,6 +1468,29 @@ mod tests {
     }
 
     #[test]
+    fn a_secondary_dock_without_a_tray_keeps_only_the_clock_after_apps() {
+        let make = || BarScene {
+            clock: Some(("16:00".into(), "17/12/2026".into())),
+            accent: Theme::default().accent, hover: None, search: true, start: true, start_logo: StartLogo::Accent,
+            mic: Some(Mic { muted: false, in_use: false }),
+            lang: Some(super::super::lang::LangLabel { lang: "ZHO".into(), region: "CN".into() }),
+            battery: Some((80, true)), net: Some(Net::Wired), net_rates: Some((1.0, 2.0)),
+            sound: Some(Sound::of(0.5, false)), quick: true, tray: vec![None], chevron: Some(false),
+            desktop: true, desktop_line: true,
+            tasks: vec![TaskCell { icon: None, large: None, running: true, active: false, flashing: false, badge: None }],
+        };
+        let main = make().with_tray(true);
+        let second = make().with_tray(false);
+        assert!(main.mic.is_some() && main.quick && main.desktop && main.tray.len() == 1);
+        assert_eq!(second.clock, main.clock);
+        assert!(second.start && second.search && second.tasks.len() == 1);
+        assert!(second.tray.is_empty() && second.chevron.is_none());
+        assert!(second.mic.is_none() && second.lang.is_none() && second.battery.is_none());
+        assert!(second.net.is_none() && second.net_rates.is_none() && second.sound.is_none());
+        assert!(!second.quick && !second.desktop && !second.desktop_line);
+    }
+
+    #[test]
     fn hits_find_the_part_under_the_pointer() {
         let parts = layout_dock(48.0, 1536.0, false, Contents { battery: true, clock: true, ..Contents::default() }, BUTTON_W);
         let hits = hits_of(&parts);
@@ -1091,6 +1506,7 @@ mod tests {
         assert_eq!(hit_at(&hits, 1.0, 24.0), None);
         let parts = layout_dock(48.0, 1536.0, false, Contents { desktop: true, ..Contents::default() }, BUTTON_W);
         assert_eq!(hit_at(&hits_of(&parts), parts.desktop.unwrap().x + 1.0, 24.0), Some(BarHit::Desktop));
+        assert_eq!(hit_at(&hits_of(&parts), parts.len - 0.5, 24.0), Some(BarHit::Desktop), "to the very end");
     }
 
     #[test]
@@ -1144,24 +1560,46 @@ mod tests {
     }
 
     #[test]
+    fn the_speed_sits_in_the_middle_of_its_cell_with_even_sides() {
+        use super::super::layout::{SPEED_LEN, TRAY_W};
+        let cell = RectF { x: 200.0, y: 0.0, w: TRAY_W + SPEED_LEN, h: 48.0 };
+        // "↓ 2K", "↓ 640K", "↓ 99.9M".
+        for text_w in [22.0, 32.0, SPEED_TEXT_MAX] {
+            let (icon, text) = speed_spots(cell, true, text_w, 1.0);
+            let (before, after) = (icon.x - cell.x, cell.x + cell.w - text - text_w);
+            assert!((before - after).abs() < 0.01, "{text_w}: {before} {after}");
+            assert!(before >= WIDE_INSET + 4.0, "{text_w}: room inside the highlight, {before}");
+            assert_eq!(text - (icon.x + icon.w), SPEED_GAP);
+        }
+        // Without the icon the lines alone sit in the middle.
+        use super::super::layout::SPEED_ALONE_LEN;
+        let cell = RectF { w: SPEED_ALONE_LEN, ..cell };
+        for text_w in [22.0, SPEED_TEXT_MAX] {
+            let (_, text) = speed_spots(cell, false, text_w, 1.0);
+            let (before, after) = (text - cell.x, cell.x + cell.w - text - text_w);
+            assert!((before - after).abs() < 0.01 && before >= WIDE_INSET + 3.0, "{text_w}: {before} {after}");
+        }
+    }
+
+    #[test]
     fn the_battery_sits_in_the_middle_of_its_highlight() {
         for thick in [32.0, 36.0, 48.0, 72.0] {
             let swollen = thick + Lens::full(0.0).swell();
             let cell = RectF { x: 100.0, y: 0.0, w: super::super::layout::BATTERY_LEN, h: swollen };
-            let hl = wide_highlight(cell, Side::Bottom, HIGHLIGHT);
+            let hl = tray_highlight(cell, Side::Bottom, 1.0);
             // As tall as the arrow's and the microphone's, at the same height.
-            let next = highlight_rect(RectF { w: 36.0, ..cell }, Side::Bottom, 1.0);
+            let next = tray_highlight(RectF { w: TRAY_W, ..cell }, Side::Bottom, 1.0);
             assert_eq!((hl.y, hl.h), (next.y, next.h), "{thick}");
             // "7%", "78%", "100%".
             for text_w in [17.0, 24.0, 31.0] {
-                let (icon, text) = battery_spots(cell, text_w);
+                let (icon, text) = battery_spots(cell, text_w, 1.0);
                 let (before, after) = (icon.x - hl.x, hl.x + hl.w - text - text_w);
                 assert!((before - after).abs() < 0.01 && before >= 3.0, "{thick} {text_w}: {before} {after}");
             }
         }
-        // On a dock at the side the highlight doesn't swell either.
+        // A vertical tray keeps the same inset from the two sides.
         let cell = RectF { x: 0.0, y: 100.0, w: 46.0, h: 40.0 };
-        assert_eq!(wide_highlight(cell, Side::Left, 30.0), RectF { x: 8.0, y: 103.0, w: 30.0, h: 34.0 });
+        assert_eq!(tray_highlight(cell, Side::Left, 1.0), RectF { x: 4.0, y: 103.0, w: 38.0, h: 34.0 });
     }
 
     #[test]
@@ -1192,6 +1630,15 @@ mod tests {
     }
 
     #[test]
+    fn the_show_desktop_line_is_in_the_middle_of_its_light() {
+        let middle = |r: RectF| (r.x + r.w / 2.0, r.y + r.h / 2.0);
+        for (side, strip) in [(Side::Bottom, RectF { x: 500.0, y: 0.0, w: 22.0, h: 48.0 }), (Side::Left, RectF { x: 0.0, y: 500.0, w: 48.0, h: 22.0 })] {
+            let light = wide_highlight(without_the_end(to_the_end(strip), side), side, 42.0);
+            assert_eq!(middle(light), middle(desktop_mark(strip, side)), "{side:?}");
+        }
+    }
+
+    #[test]
     fn growing_and_shrinking_tell_apart() {
         let big = RectI { left: 700, top: 1010, right: 1220, bottom: 1070 };
         let small = RectI { left: 760, top: 1010, right: 1160, bottom: 1070 };
@@ -1212,7 +1659,10 @@ mod tests {
             active,
             flashing: false,
         };
-        let contents = Contents { search: true, tasks: 8, tray: 0, chevron: true, mic: true, volume: true, battery: true, clock: true, desktop: true };
+        let contents = Contents {
+            search: true, tasks: 8, chevron: true, mic: true, lang: true, net: true,
+            net_speed: true, battery: true, clock: true, desktop: true, ..Contents::default()
+        };
         let w = layout_dock(THICK, 1200.0, false, contents, BUTTON_W).len.ceil();
         let lens = lens(w);
         let thick = THICK + lens.swell();
@@ -1235,15 +1685,21 @@ mod tests {
                 hover: None,
                 search: true,
                 mic: Some(Mic { muted: false, in_use: false }),
-                volume: Some((0.6, false)),
+                lang: Some(super::super::lang::LangLabel { lang: "ENG".into(), region: "IN".into() }),
+                start_logo: StartLogo::Accent,
+                start: true,
                 battery: Some((84, false)),
+                net: Some(Net::Wifi(Some(3))),
+                net_rates: Some((250.0, 125.0)),
+                sound: Some(Sound::of(0.5, false)),
+                quick: false,
                 tasks,
                 tray: Vec::new(),
                 chevron: Some(false),
                 desktop: true,
                 desktop_line: true,
             };
-            let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons: 1.0 };
+            let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons: 1.0, radius: DOCK_RADIUS };
             paint(p, &parts, RectF { x: 0.0, y: h - thick, w, h: thick }, &scene, &look);
         });
     }

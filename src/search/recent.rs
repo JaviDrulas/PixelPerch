@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::pages::PAGES;
+use super::pages;
 use super::{Found, Target};
 use crate::kept;
 use crate::log;
@@ -31,21 +31,23 @@ enum Kind {
 }
 
 impl Entry {
-    fn of(f: &Found) -> Entry {
+    /// None: an answer or a window, which are not kept.
+    fn of(f: &Found) -> Option<Entry> {
         let (kind, what) = match &f.target {
             Target::App(id) => (Kind::App, id.as_str()),
             Target::Page(address) => (Kind::Page, *address),
             Target::File(path) => (Kind::File, path.as_str()),
             Target::Web(words) => (Kind::Web, words.as_str()),
+            Target::Answer(_) | Target::Window(_) => return None,
         };
-        Entry { kind, name: f.name.clone(), detail: f.detail.clone(), what: what.into() }
+        Some(Entry { kind, name: f.name.clone(), detail: f.detail.clone(), what: what.into() })
     }
 
     /// None: a settings page this version doesn't have.
     fn found(self) -> Option<Found> {
         let target = match self.kind {
             Kind::App => Target::App(self.what),
-            Kind::Page => Target::Page(PAGES.iter().find(|p| p.address == self.what)?.address),
+            Kind::Page => Target::Page(pages::at(&self.what)?.address),
             Kind::File => Target::File(self.what),
             Kind::Web => Target::Web(self.what),
         };
@@ -86,6 +88,9 @@ impl Recent {
     }
 
     pub fn add(&mut self, f: &Found) {
+        if matches!(f.target, Target::Answer(_) | Target::Window(_)) {
+            return;
+        }
         self.set(with(&self.list, f));
     }
 
@@ -107,7 +112,7 @@ impl Recent {
 }
 
 fn save(list: &[Found], file: &Path) -> io::Result<()> {
-    let json = serde_json::to_vec(&list.iter().map(Entry::of).collect::<Vec<_>>()).map_err(io::Error::other)?;
+    let json = serde_json::to_vec(&list.iter().filter_map(Entry::of).collect::<Vec<_>>()).map_err(io::Error::other)?;
     kept::write(file, json)
 }
 

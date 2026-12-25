@@ -41,18 +41,7 @@ impl<I: Clone> TrayStore<I> {
         let at = self.icons.iter().position(|t| t.id == id);
         match (m.op, at) {
             (NIM_ADD, None) => {
-                let blank = TrayIcon {
-                    id,
-                    hwnd: m.hwnd,
-                    uid: m.uid,
-                    callback: 0,
-                    icon: None,
-                    tip: String::new(),
-                    hidden: false,
-                    version: 0,
-                    exe: exe.to_string(),
-                };
-                self.icons.push(updated(blank, m, icon));
+                self.icons.push(updated(blank(m, exe), m, icon));
                 (true, true)
             }
             (NIM_ADD, Some(i)) if self.adopted.contains(&id) => {
@@ -94,9 +83,35 @@ impl<I: Clone> TrayStore<I> {
         true
     }
 
+    /// Takes an icon from a change to it, when Windows' taskbar knows the icon
+    /// and we don't: it was added while that taskbar was in front of ours, and
+    /// its app only sends changes from then on. Whether it was taken. One with
+    /// a GUID is left: Windows can't be asked about it by window later.
+    pub fn take_missed(&mut self, m: &TrayMsg, icon: Option<I>, exe: &str) -> bool {
+        m.op == NIM_MODIFY && m.guid.is_none() && self.adopt(updated(blank(m, exe), m, icon))
+    }
+
     /// Adopted icons whose app hasn't said where their clicks go.
     pub fn silent(&self) -> Vec<TrayId> {
         self.icons.iter().filter(|t| t.callback == 0 && self.adopted.contains(&t.id)).map(|t| t.id).collect()
+    }
+
+    /// The icons taken from Windows' taskbar that their apps haven't added
+    /// since: (id, window, uid).
+    pub fn adopted(&self) -> Vec<(TrayId, u32, u32)> {
+        self.icons.iter().filter(|t| self.adopted.contains(&t.id)).map(|t| (t.id, t.hwnd, t.uid)).collect()
+    }
+
+    /// Drops those of `ids` that are still only taken from Windows' taskbar,
+    /// once it let go of them (Explorer removes its own icons, Bluetooth's
+    /// say, without telling us); whether there were any.
+    pub fn drop_adopted(&mut self, ids: &[TrayId]) -> bool {
+        let gone = |t: &TrayIcon<I>| ids.contains(&t.id) && self.adopted.contains(&t.id);
+        let before = self.icons.len();
+        let kept: Vec<TrayIcon<I>> = self.icons.iter().filter(|t| !gone(t)).cloned().collect();
+        self.icons = kept;
+        self.adopted.retain(|a| !ids.contains(a));
+        self.icons.len() != before
     }
 
     /// Drops the icons whose window isn't `alive`; whether there were any.
@@ -114,12 +129,19 @@ impl<I: Clone> TrayStore<I> {
     }
 }
 
+/// The icon `m` is about, before any of its fields are known.
+fn blank<I>(m: &TrayMsg, exe: &str) -> TrayIcon<I> {
+    TrayIcon { id: m.id(), hwnd: m.hwnd, uid: m.uid, callback: 0, icon: None, tip: String::new(), hidden: false, version: 0, exe: exe.to_string() }
+}
+
 /// `t` with the fields `m` carries (each only under its flag).
 fn updated<I>(t: TrayIcon<I>, m: &TrayMsg, icon: Option<I>) -> TrayIcon<I> {
     let has = |f: u32| m.flags & f != 0;
+    let moved = m.guid.is_some() && m.hwnd != 0;
     TrayIcon {
-        // A GUID icon may move to another window.
-        hwnd: if m.guid.is_some() && m.hwnd != 0 { m.hwnd } else { t.hwnd },
+        // A GUID icon may move to another window (or be adopted before its app registers it).
+        hwnd: if moved { m.hwnd } else { t.hwnd },
+        uid: if moved { m.uid } else { t.uid },
         callback: if has(NIF_MESSAGE) { m.callback } else { t.callback },
         icon: if has(NIF_ICON) { icon } else { t.icon },
         tip: if has(NIF_TIP) { m.tip.clone() } else { t.tip },
@@ -199,6 +221,26 @@ mod tests {
     }
 
     #[test]
+    fn an_icon_added_behind_our_back_is_taken_from_its_next_change() {
+        let mut s: TrayStore<u8> = TrayStore::default();
+        let change = parse_tray(&nid(1, 956, 2 | 4, 1, 1, 0, 3, "in a call", 0, 0, 0, None)).unwrap();
+        assert_eq!(s.apply(&change, Some(3), ""), (false, false), "not known yet");
+        assert!(s.take_missed(&change, Some(3), "x.exe"));
+        assert!(!s.take_missed(&change, Some(3), "x.exe"), "only once");
+        let t = &s.icons()[0];
+        assert_eq!((t.icon, t.tip.as_str(), t.exe.as_str()), (Some(3), "in a call", "x.exe"));
+        assert_eq!(s.silent(), vec![TrayId::Window(1, 1)], "its app is asked where clicks go");
+        // The next change is followed like any other.
+        let next = parse_tray(&nid(1, 956, 2, 1, 1, 0, 4, "", 0, 0, 0, None)).unwrap();
+        assert_eq!(s.apply(&next, Some(4), ""), (true, true));
+        assert_eq!(s.icons()[0].icon, Some(4));
+        // Only changes say so, and not those of icons with a GUID.
+        let del = parse_tray(&nid(2, 956, 0, 2, 1, 0, 0, "", 0, 0, 0, None)).unwrap();
+        let guid = parse_tray(&nid(1, 956, 4, 2, 1, 0, 0, "a", 0, 0, 0, Some(7))).unwrap();
+        assert!(!s.take_missed(&del, None, "x.exe") && !s.take_missed(&guid, None, "x.exe"));
+    }
+
+    #[test]
     fn an_adopted_icon_is_silent_until_its_app_says_where_clicks_go() {
         let held = |uid, callback| TrayIcon { id: TrayId::Window(uid, 1), hwnd: uid, uid: 1, callback, icon: Some(1), tip: String::new(), hidden: false, version: 0, exe: "x.exe".into() };
         let mut s: TrayStore<u8> = TrayStore::default();
@@ -211,6 +253,22 @@ mod tests {
         assert_eq!(s.silent().len(), 1, "a new tip alone doesn't help");
         s.apply(&parse_tray(&nid(0, 956, 1, 1, 1, 0x401, 0, "", 0, 0, 0, None)).unwrap(), None, "x.exe");
         assert!(s.silent().is_empty());
+    }
+
+    #[test]
+    fn an_adopted_icon_windows_let_go_of_is_dropped_unless_its_app_added_it() {
+        let held = |hwnd| TrayIcon { id: TrayId::Window(hwnd, 1), hwnd, uid: 1, callback: 0, icon: Some(1), tip: String::new(), hidden: false, version: 0, exe: "x.exe".into() };
+        let mut s: TrayStore<u8> = TrayStore::default();
+        s.adopt(held(1));
+        s.adopt(held(2));
+        // The app of the second adds it itself meanwhile: it's its own now.
+        s.apply(&parse_tray(&nid(0, 956, 1, 2, 1, 0x401, 0, "", 0, 0, 0, None)).unwrap(), None, "x.exe");
+        assert_eq!(s.adopted(), vec![(TrayId::Window(1, 1), 1, 1)]);
+        // Windows let go of both: only the adopted one goes.
+        assert!(s.drop_adopted(&[TrayId::Window(1, 1), TrayId::Window(2, 1)]));
+        assert_eq!(s.icons().iter().map(|t| t.hwnd).collect::<Vec<_>>(), [2]);
+        assert!(s.adopted().is_empty());
+        assert!(!s.drop_adopted(&[TrayId::Window(1, 1)]), "nothing more to drop");
     }
 
     #[test]
@@ -232,5 +290,17 @@ mod tests {
         assert!(s.remove_dead(|h| h != 2));
         assert_eq!(s.icons().iter().map(|t| t.hwnd).collect::<Vec<_>>(), [1]);
         assert!(!s.remove_dead(|h| h != 2), "nothing more to drop");
+    }
+
+    #[test]
+    fn adopting_a_guid_icon_then_adding_it_takes_its_window_and_uid() {
+        let mut s: TrayStore<u8> = TrayStore::default();
+        s.adopt(TrayIcon { id: TrayId::Guid(0xAB), hwnd: 0, uid: 0, callback: 0, icon: Some(1), tip: String::new(), hidden: false, version: 0, exe: "x.exe".into() });
+        let add = parse_tray(&nid(0, 956, 1 | 0x20, 42, 7, 0x401, 0, "", 0, 0, 0, Some(0xAB))).unwrap();
+        assert_eq!(s.apply(&add, None, "x.exe"), (true, true));
+        let t = &s.icons()[0];
+        assert_eq!((t.id, t.hwnd, t.uid, t.callback), (TrayId::Guid(0xAB), 42, 7, 0x401));
+        assert!(s.adopted().is_empty());
+        assert!(s.silent().is_empty());
     }
 }

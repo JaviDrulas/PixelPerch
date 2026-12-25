@@ -7,6 +7,7 @@ mod i18n;
 mod ai;
 mod app;
 mod autostart;
+mod backup;
 mod calendar;
 mod claude;
 mod clipboard;
@@ -16,6 +17,7 @@ mod notifications;
 mod config;
 mod events;
 mod kept;
+mod launch;
 mod layout;
 mod log;
 mod monitors;
@@ -35,12 +37,14 @@ mod render;
 mod screentime;
 mod search;
 mod taskmgr;
+mod todo;
 mod tools;
 mod ui;
 mod update;
 mod wallpaper;
 mod widgets;
 mod window;
+mod winver;
 
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, LPARAM, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
@@ -85,33 +89,44 @@ fn run() -> Result<()> {
     i18n::apply(&app::load_startup_config().0.general.language);
     // Installing, updating, removing.
     let exe = std::env::current_exe().unwrap_or_default();
-    if let Some(job) = setup::job(&exe, &args[1.min(args.len())..]) {
+    let args = &args[1.min(args.len())..];
+    if let Some(job) = setup::job(&exe, args) {
         std::process::exit(setup::run(job));
     }
-    let settings = args.iter().any(|a| a == "--settings");
     unsafe {
         let mutex = CreateMutexW(None, true, w!("Local\\PixelPerch.Personal.SingleInstance"))?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
-            if let Ok(existing) = FindWindowW(window::overlay::CLASS_NAME, None) {
-                let _ = PostMessageW(Some(existing), events::WM_APP_SHOW, WPARAM(settings as usize), LPARAM(0));
+            // Sign-in should not disturb the already-running copy, even if it is paused.
+            if launch::opens_settings(args, true)
+                && let Ok(existing) = FindWindowW(window::overlay::CLASS_NAME, None)
+            {
+                let _ = PostMessageW(Some(existing), events::WM_APP_SHOW, WPARAM(1), LPARAM(0));
             }
             return Ok(());
         }
 
+        // Before anything reads the files it brings; its language may be another.
+        if backup::finish() {
+            i18n::apply(&app::load_startup_config().0.general.language);
+        }
+
         // A run that ended without restoring Windows' taskbar left a marker.
-        taskbar::explorer::recover_at_startup();
+        // With the dock on, it takes over the taskbar as it is, still hidden.
+        let (cfg, cfg_err) = app::load_startup_config();
+        if !taskbar::takes_over(&cfg.taskbar) {
+            taskbar::explorer::recover_at_startup();
+        }
         store::come_back_after_updates();
         let _queue = ui_thread()?;
 
         let hwnd = window::overlay::create()?;
         let (tx, rx) = events::EventSender::new(hwnd);
-        let (cfg, cfg_err) = app::load_startup_config();
         if let Some(e) = cfg_err {
             log::debug(&e.to_string());
         }
         let app = app::App::new(cfg, tx, rx, mutex)?;
         window::overlay::attach(hwnd, Box::new(app));
-        if settings {
+        if launch::opens_settings(args, false) {
             let _ = PostMessageW(Some(hwnd), events::WM_APP_SHOW, WPARAM(1), LPARAM(0));
         }
 

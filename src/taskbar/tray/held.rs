@@ -7,6 +7,7 @@
 //! one's picture and tip, so we take them from there. Where their clicks go
 //! isn't kept anywhere: `ask_again` has their apps say it.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use windows::Win32::Foundation::{E_INVALIDARG, HWND, LPARAM, WPARAM};
@@ -23,9 +24,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::click::VERSION_3;
 use super::host::{DATA_ICON_RECT, FIRST_REGISTERED, Icon, OwnedIcon, QUERY_SIZE};
-use super::parse::{TrayId, icon_query};
-use super::settings::{IconSetting, read_look};
-use super::wide_handle;
+use super::parse::{TrayId, icon_query, icon_query_guid};
+use super::settings::{self, IconSetting, read_look};
+use super::{wide_handle, windows_sign};
 use crate::events::WM_APP_TRAY;
 use crate::log;
 use crate::taskmgr::sys;
@@ -66,31 +67,91 @@ pub fn click_message(lets_in: &mut dyn FnMut(u32) -> bool) -> Option<u32> {
     open.next().is_none().then_some(first)
 }
 
-/// Every icon Explorer holds that isn't among `known`. Runs on a thread of
-/// its own (it waits for Explorer, and sets up COM for the pictures).
-pub fn missing_icons(settings: &[IconSetting], explorer: HWND, known: &[TrayId]) -> Vec<Icon> {
-    let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    let icons = find_missing(settings, explorer, known);
-    if com.is_ok() {
-        unsafe { CoUninitialize() };
-    }
-    icons
+/// Whose icons are looked for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Whose {
+    Everyone,
+    /// Only Explorer's own (Bluetooth's), which it never tells us about.
+    Explorer,
 }
 
-fn find_missing(settings: &[IconSetting], explorer: HWND, known: &[TrayId]) -> Vec<Icon> {
-    let windows = all_windows();
-    let mut out: Vec<Icon> = Vec::new();
-    for s in settings {
-        let Some(uid) = s.uid else { continue };
-        for w in candidates(s, &windows) {
-            let id = TrayId::Window(w.hwnd, uid);
-            if known.contains(&id) || out.iter().any(|i| i.id == id) || !holds(explorer, w.hwnd, uid) {
+/// Looks for icons only Explorer holds, again and again: what is slow to
+/// read and seldom changes is kept from one look to the next.
+#[derive(Default)]
+pub struct Finder {
+    settings: Vec<IconSetting>,
+    /// What `settings::stamp` said when they were read.
+    stamp: Option<(u32, u64)>,
+    /// The programs of the processes that have windows.
+    names: HashMap<u32, String>,
+}
+
+impl Finder {
+    /// Every icon Explorer holds that isn't among `known`. Runs on a thread
+    /// of its own (it waits for Explorer, and sets up COM for the pictures).
+    pub fn missing(&mut self, explorer: HWND, known: &[TrayId], whose: Whose) -> Vec<Icon> {
+        self.read_settings(whose);
+        let mut shell = 0u32;
+        unsafe { GetWindowThreadProcessId(explorer, Some(&mut shell)) };
+        let mut windows = self.windows();
+        if whose == Whose::Explorer {
+            windows.retain(|w| w.pid == shell);
+        }
+        let mut found: Vec<(&IconSetting, &Owner, u32)> = Vec::new();
+        let mut found_guid: Vec<(&IconSetting, u128)> = Vec::new();
+        for s in &self.settings {
+            let Some(uid) = s.uid else {
+                if whose == Whose::Everyone
+                    && let Some(guid) = s.guid
+                    && windows_sign(TrayId::Guid(guid)).is_none()
+                    && !known.contains(&TrayId::Guid(guid))
+                    && !found_guid.iter().any(|(_, g)| *g == guid)
+                    && still_holds_guid(explorer, guid) == Some(true)
+                {
+                    found_guid.push((s, guid));
+                }
                 continue;
+            };
+            for w in candidates(s, &windows) {
+                let seen = known.contains(&TrayId::Window(w.hwnd, uid)) || found.iter().any(|(_, o, u)| (o.hwnd, *u) == (w.hwnd, uid));
+                if !seen && holds(explorer, w.hwnd, uid) {
+                    found.push((s, w, uid));
+                }
             }
-            out.push(held_icon(s, w, uid));
+        }
+        if found.is_empty() && found_guid.is_empty() {
+            return Vec::new();
+        }
+        let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let mut icons: Vec<Icon> = found.into_iter().map(|(s, w, uid)| held_icon(s, w, uid)).collect();
+        icons.extend(found_guid.into_iter().map(|(s, guid)| held_guid_icon(s, guid)));
+        if com.is_ok() {
+            unsafe { CoUninitialize() };
+        }
+        icons
+    }
+
+    /// Windows' settings, when an icon was added to them. A look for
+    /// everyone reads them anyway: a new one may not have been whole yet.
+    fn read_settings(&mut self, whose: Whose) {
+        let stamp = settings::stamp();
+        if whose == Whose::Everyone || stamp.is_none() || stamp != self.stamp {
+            self.settings = settings::read_settings();
+            self.stamp = stamp;
         }
     }
-    out
+
+    /// Every top-level and message-only window, with its program's file name
+    /// (admin apps' paths can't be read, their names can).
+    fn windows(&mut self) -> Vec<Owner> {
+        let found = window_pids();
+        if found.iter().any(|(_, pid)| !self.names.contains_key(pid)) {
+            self.names = sys::ProcReader::default().read().into_iter().map(|p| (p.id.pid, p.image)).collect();
+        }
+        // A process that has gone gives its number back: forgotten here.
+        self.names.retain(|pid, _| found.iter().any(|(_, p)| p == pid));
+        found.into_iter().filter_map(|(hwnd, pid)| Some(Owner { hwnd, pid, image: self.names.get(&pid)?.clone() })).collect()
+    }
 }
 
 /// Asks the apps of these windows to add their icons again, as Windows does
@@ -218,27 +279,54 @@ fn lifted(p: &[u8], back: [f32; 3]) -> [u8; 4] {
 
 /// Whether Explorer has an icon `uid` of window `hwnd`.
 fn holds(explorer: HWND, hwnd: u32, uid: u32) -> bool {
+    still_holds(explorer, hwnd, uid) == Some(true)
+}
+
+fn held_guid_icon(s: &IconSetting, guid: u128) -> Icon {
+    let (tip, png) = read_look(&s.key);
+    Icon {
+        id: TrayId::Guid(guid),
+        hwnd: 0,
+        uid: 0,
+        callback: 0,
+        icon: png.and_then(|b| icon_from_png(&b)),
+        tip,
+        hidden: false,
+        version: VERSION_3,
+        exe: s.exe.clone(),
+    }
+}
+
+/// The same; None when Explorer didn't answer.
+pub fn still_holds(explorer: HWND, hwnd: u32, uid: u32) -> Option<bool> {
     let q = icon_query(QUERY_SIZE, hwnd, uid);
     let cds = COPYDATASTRUCT { dwData: DATA_ICON_RECT, cbData: q.len() as u32, lpData: q.as_ptr() as *mut _ };
     let mut answer = 0usize;
     let (wp, lp) = (WPARAM(wide_handle(hwnd) as usize), LPARAM(&cds as *const COPYDATASTRUCT as isize));
     let sent = unsafe { SendMessageTimeoutW(explorer, WM_COPYDATA, wp, lp, SMTO_ABORTIFHUNG, ASK_MS, Some(&mut answer)) };
-    sent.0 != 0 && answer != 0
+    (sent.0 != 0).then_some(answer != 0)
 }
 
-/// Every top-level and message-only window, with its program's file name
-/// (admin apps' paths can't be read, their names can).
-fn all_windows() -> Vec<Owner> {
-    let names: std::collections::HashMap<u32, String> =
-        sys::ProcReader::default().read().into_iter().map(|p| (p.id.pid, p.image)).collect();
+/// Whether Explorer still holds a GUID-identified icon; None when it didn't answer.
+pub fn still_holds_guid(explorer: HWND, guid: u128) -> Option<bool> {
+    let q = icon_query_guid(QUERY_SIZE, guid);
+    let cds = COPYDATASTRUCT { dwData: DATA_ICON_RECT, cbData: q.len() as u32, lpData: q.as_ptr() as *mut _ };
+    let mut answer = 0usize;
+    let (wp, lp) = (WPARAM(0), LPARAM(&cds as *const COPYDATASTRUCT as isize));
+    let sent = unsafe { SendMessageTimeoutW(explorer, WM_COPYDATA, wp, lp, SMTO_ABORTIFHUNG, ASK_MS, Some(&mut answer)) };
+    (sent.0 != 0).then_some(answer != 0)
+}
+
+/// Every top-level and message-only window, and its process.
+fn window_pids() -> Vec<(u32, u32)> {
     let mut out = Vec::new();
     for parent in [None, Some(HWND_MESSAGE)] {
         let mut after = None;
         while let Ok(h) = unsafe { FindWindowExW(parent, after, None, None) } {
             let mut pid = 0u32;
             unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
-            if let Some(image) = names.get(&pid) {
-                out.push(Owner { hwnd: h.0 as isize as u32, pid, image: image.clone() });
+            if pid != 0 {
+                out.push((h.0 as isize as u32, pid));
             }
             after = Some(h);
         }
@@ -307,10 +395,39 @@ mod tests {
     #[ignore]
     fn live_held_icons_are_found() {
         let explorer = crate::taskbar::explorer::explorer_main_tray().expect("taskbar");
-        let icons = missing_icons(&super::super::settings::read_settings(), explorer, &[]);
+        let icons = Finder::default().missing(explorer, &[], Whose::Everyone);
         let n = |f: &dyn Fn(&Icon) -> bool| icons.iter().filter(|i| f(i)).count();
         println!("held {}, with picture {}, with tip {}, clickable {}", icons.len(), n(&|i| i.icon.is_some()), n(&|i| !i.tip.is_empty()), n(&|i| i.callback != 0));
         assert!(!icons.is_empty());
         assert!(icons.iter().all(|i| i.icon.is_some()));
+    }
+
+    /// Live check (run with --ignored): what each look costs, and that one
+    /// with kept names finds the same windows as a fresh one. Counts only.
+    #[test]
+    #[ignore]
+    fn live_a_look_costs_little() {
+        let explorer = crate::taskbar::explorer::explorer_main_tray().expect("taskbar");
+        let mut finder = Finder::default();
+        for whose in [Whose::Everyone, Whose::Everyone, Whose::Explorer, Whose::Explorer] {
+            let at = std::time::Instant::now();
+            let n = finder.missing(explorer, &[], whose).len();
+            println!("{whose:?}: {n} held, {:?}", at.elapsed());
+        }
+        let pids = |mut f: Finder| f.windows().into_iter().map(|w| (w.pid, w.image)).collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(pids(finder), pids(Finder::default()));
+    }
+
+    /// Live check (run with --ignored): how many of Explorer's own icons
+    /// (Bluetooth's among them) it holds now. Counts only.
+    #[test]
+    #[ignore]
+    fn live_explorers_own_icons_held() {
+        let explorer = crate::taskbar::explorer::explorer_main_tray().expect("taskbar");
+        let settings = super::super::settings::read_settings();
+        let own: Vec<_> = settings.iter().filter(|s| s.exe.to_ascii_lowercase().ends_with("\\explorer.exe") && s.uid.is_some()).collect();
+        let windows = Finder::default().windows();
+        let held: usize = own.iter().map(|s| candidates(s, &windows).iter().filter(|w| s.uid.is_some_and(|u| holds(explorer, w.hwnd, u))).count()).sum();
+        println!("Explorer's own icons: known {}, held now {}", own.len(), held);
     }
 }
