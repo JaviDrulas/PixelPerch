@@ -32,6 +32,7 @@ use crate::log;
 use crate::monitors::{self, MonitorInfo};
 
 use crate::music::panel::MusicPanel;
+use crate::notifications::windows_settings;
 use crate::panels::{Ctx, Panel, PanelId, panel_order};
 use crate::popups::sources::{self, AudioWatch, BluetoothWatch, WifiWatch};
 use crate::popups::volume_keys::{self, VolumeKeys};
@@ -451,6 +452,12 @@ fn tab_on_open(popup: Option<&PopupKind>, ids: &[PanelId], active: usize) -> usi
     }
 }
 
+/// Whether `popup` may show: a notification not while Windows wants quiet.
+/// `quiet` asks Windows, so only when it matters.
+fn popup_allowed(popup: &PopupKind, quiet: impl FnOnce() -> bool) -> bool {
+    !matches!(popup, PopupKind::Notification { .. }) || !quiet()
+}
+
 /// The app (its id and name) a click on `popup` opens: a notification's,
 /// when known.
 fn app_of_popup(popup: Option<&PopupKind>) -> Option<(&str, &str)> {
@@ -845,6 +852,9 @@ impl App {
 
     /// Queues a popup and shows it unless the island is open, hidden or paused.
     fn push_popup(&mut self, k: PopupKind) {
+        if !popup_allowed(&k, windows_settings::popups_suppressed_now) {
+            return;
+        }
         if !allows_island_action(self.paused, self.presence) || self.size == SizeClass::Expanded {
             if k.can_wait() {
                 self.waiting.push(k);
@@ -866,11 +876,27 @@ impl App {
         }
     }
 
+    /// The popup to show at `now`, checking Do Not Disturb before a waiting
+    /// notification starts showing (the Notifications tab keeps it).
+    fn current_popup(&mut self, now: u64) -> Option<&PopupKind> {
+        let before = self.popups.deadline();
+        let mut quiet = None;
+        self.popups.current_allowed(now, |k| {
+            popup_allowed(k, || *quiet.get_or_insert_with(windows_settings::popups_suppressed_now))
+        });
+        if before.is_some() && self.popups.deadline() != before {
+            unsafe {
+                SetTimer(Some(self.hwnd()), TIMER_POPUP, 1, None);
+            }
+        }
+        self.popups.showing()
+    }
+
     /// Shows the current popup (growing into popup size if needed) or, when
     /// none is left, returns to the closed island (or opens it if hovered).
     fn show_current_popup(&mut self) {
         let now = Self::now_ms();
-        let showing = self.popups.current(now).map(PopupKind::size);
+        let showing = self.current_popup(now).map(PopupKind::size);
         let Some(size) = showing else {
             unsafe {
                 let _ = KillTimer(Some(self.hwnd()), TIMER_POPUP);
@@ -1049,7 +1075,7 @@ impl App {
     /// Whether a click on the closed island or the popup does something.
     fn takes_clicks(&mut self) -> bool {
         if self.size.is_popup() {
-            app_of_popup(self.popups.current(Self::now_ms())).is_some()
+            app_of_popup(self.current_popup(Self::now_ms())).is_some()
         } else {
             !closed_click_through(self.cfg.current.island.open_on, false, self.idle_hidden())
         }
@@ -1108,7 +1134,7 @@ impl App {
         let active = self.active;
         let marker = self.tab_slide.frame(Self::now_ms());
         let order: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
-        let popup_kind = self.popups.current(Self::now_ms()).cloned();
+        let popup_kind = self.current_popup(Self::now_ms()).cloned();
         let live = self.panels.iter().find_map(|p| p.live());
         let glow = slim_glow(live.as_ref().map(|l| l.color), self.cfg.current.music.tint);
         // Without a picture there is no colour of its own to take.
@@ -1395,7 +1421,8 @@ impl App {
     fn open_from_closed(&mut self) {
         self.pick_first_tab();
         let ids: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
-        self.active = tab_on_open(self.popups.current(Self::now_ms()), &ids, self.active);
+        let active = self.active;
+        self.active = tab_on_open(self.current_popup(Self::now_ms()), &ids, active);
         self.expand();
     }
 
@@ -2655,7 +2682,7 @@ impl App {
                 Some(LRESULT(1))
             }
             WM_LBUTTONUP if self.size.is_popup() => {
-                if let Some((id, name)) = app_of_popup(self.popups.current(Self::now_ms())) {
+                if let Some((id, name)) = app_of_popup(self.current_popup(Self::now_ms())) {
                     // Checked and opened as a shell item, never as a command line.
                     crate::search::running::go_to(id, name);
                     self.waiting.extend(self.popups.clear());
@@ -3231,6 +3258,23 @@ mod tests {
         assert_eq!(app_of_popup(Some(&notice(""))), None, "nothing known to open");
         assert_eq!(app_of_popup(Some(&PopupKind::Error("x".into()))), None);
         assert_eq!(app_of_popup(None), None);
+    }
+
+    #[test]
+    fn only_a_notification_is_held_back_and_only_then_is_windows_asked() {
+        let asked = std::cell::Cell::new(0);
+        let check = |p: &PopupKind, quiet: bool| {
+            popup_allowed(p, || {
+                asked.set(asked.get() + 1);
+                quiet
+            })
+        };
+        assert!(check(&PopupKind::Reminder { what: "Dentist".into(), when: "10:00".into() }, true));
+        assert!(check(&PopupKind::Volume { level: 0.5, muted: false }, true));
+        assert_eq!(asked.get(), 0, "non-notification popups stay unaffected and never query DND");
+        assert!(!check(&notice("a.b"), true));
+        assert!(check(&notice("a.b"), false));
+        assert_eq!(asked.get(), 2);
     }
 
     #[test]

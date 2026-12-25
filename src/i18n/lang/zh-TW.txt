@@ -771,3 +771,4 @@ This replaces your settings, notes, tasks and reminders.	這會替換你的設�
 The backup couldn't be saved.	無法儲存備份。
 This is no PixelPerch backup, or it is damaged.	這不是 PixelPerch 備份，或者檔案已損壞。
 The backup couldn't be restored. Nothing was changed.	無法還原備份。沒有任何更改。
+Do not disturb	請勿打擾
