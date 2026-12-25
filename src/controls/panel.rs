@@ -10,6 +10,7 @@ use super::bluetooth;
 use super::project::{self, ProjectMode};
 use super::service::{ControlAction, ControlsState, DetailKind, Service};
 use super::system::KEYS_CAST;
+use super::wifi::LOCATION_OFF;
 use crate::i18n::{tr, trf};
 use crate::config::{Rgba, Theme};
 use crate::events::AppEvent;
@@ -227,12 +228,20 @@ fn detail_empty(kind: DetailKind, st: &ControlsState) -> &'static str {
         DetailKind::Wifi if !st.list_ready => tr("Looking… Windows may ask for your location first"),
         _ if !st.list_ready => tr("Looking…"),
         DetailKind::Wifi if st.wifi == Some(false) => tr("Wi-Fi is off"),
+        DetailKind::Wifi if location_off(kind, st) => tr(LOCATION_OFF),
         DetailKind::Wifi => tr("No networks found"),
         DetailKind::Bluetooth if st.bluetooth == Some(false) => tr("Bluetooth is off"),
         DetailKind::Bluetooth => tr("No paired devices"),
         DetailKind::Cast => tr("No wireless displays found"),
         DetailKind::Accessibility | DetailKind::Project => tr("Not available"),
     }
+}
+
+/// The Wi-Fi page is empty because Windows keeps the networks from it, not
+/// because there are none.
+fn location_off(kind: DetailKind, st: &ControlsState) -> bool {
+    let empty = st.list_ready && st.wifi != Some(false) && st.networks.is_empty();
+    kind == DetailKind::Wifi && empty && st.error.as_deref() == Some(LOCATION_OFF)
 }
 
 /// Windows' troubleshooters, offered when Windows itself is stuck.
@@ -825,7 +834,8 @@ impl ControlsPanel {
         let lr = RectF { x: foot.x + 4.0, w: (p.text_width(link, &lt).ceil() + 4.0).min(foot.w * 0.6), ..foot };
         p.text(link, lr, &lt);
         hits.push(HitRegion { rect: lr, action: Action::Ctl(CtlAction::MoreSettings), drag: false });
-        if let Some(e) = &st.error {
+        // The empty page says it itself.
+        if let Some(e) = st.error.as_ref().filter(|_| !location_off(kind, st)) {
             let et = TextStyle { size: 11.0, color: DANGER, align: Align::Right, ..TextStyle::default() };
             let x = lr.x + lr.w + 12.0;
             p.text(tr(e), RectF { x, w: foot.x + foot.w - 36.0 - x, ..foot }, &et);
@@ -1369,6 +1379,27 @@ mod tests {
         // A late list replaces it.
         let late = ControlsState { list_ready: true, ..slow };
         assert_eq!(detail_help(DetailKind::Bluetooth, &late), None);
+    }
+
+    #[test]
+    fn with_location_off_the_wifi_page_says_so_once() {
+        let off = ControlsState { list_ready: true, error: Some(LOCATION_OFF.into()), ..state() };
+        assert_eq!(detail_empty(DetailKind::Wifi, &off), LOCATION_OFF);
+        assert!(!location_off(DetailKind::Bluetooth, &off));
+        // Another error, or none, is not about location.
+        for error in [None, Some("Windows couldn't list Wi-Fi networks".to_string())] {
+            let st = ControlsState { error, ..off.clone() };
+            assert_eq!(detail_empty(DetailKind::Wifi, &st), "No networks found");
+        }
+        // Where the page shows something else, the line below still says it.
+        let net = super::super::wifi::WifiNet { ssid: "Home".into(), bars: 4, secure: true, connected: false };
+        assert!(!location_off(DetailKind::Wifi, &ControlsState { networks: vec![net], ..off.clone() }));
+        assert!(!location_off(DetailKind::Wifi, &ControlsState { wifi: Some(false), ..off.clone() }));
+        assert!(!location_off(DetailKind::Wifi, &ControlsState { list_ready: false, ..off.clone() }));
+        let mut c = ControlsPanel::new();
+        (c.state, c.detail) = (Some(off), Some(DetailKind::Wifi));
+        let mut hits = Vec::new();
+        crate::ui::painter::shot::take("controls-wifi-location-off", 528, 202, |p| c.draw(p, RectF { x: 0.0, y: 0.0, w: 528.0, h: 202.0 }, &mut hits));
     }
 
     fn state() -> ControlsState {
